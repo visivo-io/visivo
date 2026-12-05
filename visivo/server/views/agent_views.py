@@ -27,6 +27,9 @@ from visivo.logger.logger import Logger
 # to the same objects with no way to tell whose was whose, and the user is
 # watching one conversation.
 ALREADY_RUNNING = "agent_in_progress"
+ALREADY_RUNNING_MESSAGE = (
+    "The agent is already working on this project. Wait for it to finish, or stop it."
+)
 SESSION_GONE = "agent_session_gone"
 
 
@@ -76,7 +79,16 @@ def register_agent_views(app, flask_app):
 
         active = sessions.active()
         if active:
-            return jsonify({"action": ALREADY_RUNNING, "session": active[0].to_dict()}), 409
+            return (
+                jsonify(
+                    {
+                        "action": ALREADY_RUNNING,
+                        "error": ALREADY_RUNNING_MESSAGE,
+                        "session": active[0].to_dict(with_transcript=False),
+                    }
+                ),
+                409,
+            )
 
         # Continuing a conversation, or starting one. The id comes back from
         # the first turn; without it every prompt would begin from nothing.

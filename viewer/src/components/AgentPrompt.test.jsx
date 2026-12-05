@@ -122,14 +122,29 @@ describe('AgentPrompt', () => {
   });
 
   it('says so when another agent is already working', async () => {
-    startAgentSession.mockResolvedValue({ busy: session('running') });
+    startAgentSession.mockResolvedValue({
+      busy: { session: session('running'), message: 'The agent is already working.' },
+    });
     fetchAgentSession.mockResolvedValue(session('running'));
     render(<AgentPrompt />);
 
     await userEvent.type(screen.getByLabelText('What should the agent do?'), 'go');
     await userEvent.click(screen.getByTestId('agent-send'));
 
-    expect(await screen.findByTestId('agent-notice-busy')).toBeInTheDocument();
+    expect(await screen.findByTestId('agent-notice-busy')).toHaveTextContent(
+      'The agent is already working.'
+    );
+  });
+
+  it('says so without opening it when the running turn is not ours to see', async () => {
+    startAgentSession.mockResolvedValue({ busy: { session: null, message: 'Busy.' } });
+    render(<AgentPrompt />);
+
+    await userEvent.type(screen.getByLabelText('What should the agent do?'), 'go');
+    await userEvent.click(screen.getByTestId('agent-send'));
+
+    expect(await screen.findByTestId('agent-notice-busy')).toHaveTextContent('Busy.');
+    expect(fetchAgentSession).not.toHaveBeenCalled();
   });
 
   it('surfaces a failure with its reason behind Show details', async () => {

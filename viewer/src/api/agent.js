@@ -61,7 +61,10 @@ export const startAgentSession = async ({
   });
   const body = await response.json().catch(() => ({}));
   if (response.status === 201) return { session: body };
-  if (response.status === 409) return { busy: body.session };
+  // `session` is null when the running turn is someone else's.
+  if (response.status === 409) {
+    return { busy: { session: body.session || null, message: body.error } };
+  }
   if (response.status === 400 && body.action === 'configure_agent') {
     return { unconfigured: body.error };
   }
