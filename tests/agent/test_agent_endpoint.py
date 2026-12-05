@@ -87,6 +87,24 @@ class TestStarting:
 
         assert response.status_code == 409
         assert response.get_json()["action"] == "agent_in_progress"
+        assert response.get_json()["error"]
+        assert "transcript" not in response.get_json()["session"]
+        held.release()
+
+    def test_continuing_the_running_conversation_is_refused_too(
+        self, integration_client, integration_app, sessions
+    ):
+        """One running turn per project, whichever conversation it is in."""
+        held = _blocking_model()
+        running = start(integration_app, "first", held.model, session_manager=sessions)
+        _settle(sessions, running.id, (SessionState.RUNNING,))
+
+        response = integration_client.post(
+            "/api/agent/", json={"prompt": "second", "session_id": running.id}
+        )
+
+        assert response.status_code == 409
+        assert response.get_json()["session"]["id"] == running.id
         held.release()
 
 

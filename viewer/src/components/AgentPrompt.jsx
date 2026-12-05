@@ -229,9 +229,15 @@ const AgentPrompt = ({ autoSend = null, onAutoSent } = {}) => {
         return;
       }
       if (result.busy) {
-        setSession(result.busy);
-        setNotice({ kind: 'busy', text: 'An agent is already working. Stop it first.' });
-        poll(result.busy.id);
+        const running = result.busy.session;
+        setNotice({
+          kind: 'busy',
+          text: result.busy.message || 'An agent is already working. Stop it first.',
+        });
+        if (running) {
+          setSession(running);
+          poll(running.id);
+        }
         return;
       }
       setPrompt('');
