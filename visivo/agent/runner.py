@@ -22,7 +22,7 @@ from visivo.agent.sessions import SessionManager, SessionState
 from visivo.logger.logger import Logger
 
 
-def start(app, prompt, model, session_manager=None, session_id=None):
+def start(app, prompt, model, session_manager=None, session_id=None, started_on=None):
     """Answer ``prompt``, in a new conversation or the one named by
     ``session_id``. Returns immediately; the turn runs in the background.
 
@@ -36,7 +36,7 @@ def start(app, prompt, model, session_manager=None, session_id=None):
         if session is None:
             return None
     else:
-        session = manager.create(prompt)
+        session = manager.create(prompt, started_on=started_on)
 
     thread = threading.Thread(
         target=_execute,
