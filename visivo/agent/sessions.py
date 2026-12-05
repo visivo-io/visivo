@@ -27,8 +27,34 @@ from datetime import datetime
 from enum import Enum
 
 MAX_SESSIONS = 50
+TITLE_LENGTH = 60
+MAX_TITLE_LENGTH = 200
 STARTED_ON_KEYS = ("type", "name", "label", "path")
 STARTED_ON_MAX_LENGTH = 200
+
+
+def title_from(prompt):
+    """A conversation's first title: the first line of its first message, cut
+    at a word near ``TITLE_LENGTH`` characters."""
+    lines = [line for line in (prompt or "").splitlines() if line.strip()]
+    if not lines:
+        return None
+    text = " ".join(lines[0].split())
+    if len(text) <= TITLE_LENGTH:
+        return text
+    cut = text[:TITLE_LENGTH]
+    space = cut.rfind(" ")
+    if space >= TITLE_LENGTH // 2:
+        cut = cut[:space]
+    return cut.rstrip(" ,.;:-") + "…"
+
+
+def clean_title(value):
+    """A title someone typed, or ``None`` if there is nothing in it."""
+    if not isinstance(value, str):
+        return None
+    text = " ".join(value.split())[:MAX_TITLE_LENGTH]
+    return text or None
 
 
 def clean_started_on(value):
@@ -61,7 +87,7 @@ class Session:
     def __init__(self, session_id, prompt, started_on=None):
         self.id = session_id
         self.prompt = prompt
-        self.title = None
+        self.title = title_from(prompt)
         self.started_on = clean_started_on(started_on)
         self.state = SessionState.QUEUED
         self.output = None
@@ -201,6 +227,14 @@ class SessionManager:
                 reverse=True,
             )[:limit]
             return [session.to_dict(with_transcript=False) for session in newest]
+
+    def rename(self, session_id, title):
+        with self._lock:
+            session = self._sessions.get(session_id)
+            if session is None:
+                return None
+            session.title = title
+            return session
 
     def add_turn(self, session_id, prompt):
         """Continue an existing conversation. Returns the session, or None if
