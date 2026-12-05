@@ -179,6 +179,34 @@ describe('the open conversation', () => {
   });
 });
 
+describe('the order of the list', () => {
+  it('opening a conversation does not move it', () => {
+    store.setState({
+      agentConversations: [
+        { id: 'a', updated_at: '2026-01-02' },
+        { id: 'b', updated_at: '2026-01-01' },
+      ],
+    });
+
+    store.getState().agentWatch(conversation('b', 'succeeded', { updated_at: '2026-01-01' }));
+
+    expect(store.getState().agentConversations.map(c => c.id)).toEqual(['a', 'b']);
+  });
+
+  it('new activity moves it to the top', () => {
+    store.setState({
+      agentConversations: [
+        { id: 'a', updated_at: '2026-01-02' },
+        { id: 'b', updated_at: '2026-01-01' },
+      ],
+    });
+
+    store.getState().agentWatch(conversation('b', 'succeeded', { updated_at: '2026-01-03' }));
+
+    expect(store.getState().agentConversations.map(c => c.id)).toEqual(['b', 'a']);
+  });
+});
+
 describe('rename and delete', () => {
   it('renames in the list and in the open conversation', async () => {
     store.setState({
