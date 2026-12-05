@@ -222,6 +222,8 @@ const AgentView = ({ layout } = {}) => {
         ready={ready}
         startedOn={CONVERSATIONS_PAGE}
         onConversationStarted={onConversationStarted}
+        onStartNew={startNew}
+        onOpenConversation={openConversation}
       />
       {canDeliver(topic) && <AgentOwnClient />}
     </div>

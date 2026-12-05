@@ -10,7 +10,7 @@ import { AGENT_ACTIVITY } from '../events/topics';
 import AgentAuthorize from './AgentAuthorize';
 import useAuthorization from '../hooks/useAuthorization';
 import AgentFailure from './AgentFailure';
-import { agentProgressLine } from '../utils/agentFailureCopy';
+import { agentProgressLine, describeAgentFailure } from '../utils/agentFailureCopy';
 
 /**
  * A conversation with the built-in loop.
@@ -58,6 +58,8 @@ const AgentPrompt = ({
   ready = true,
   startedOn = null,
   onConversationStarted,
+  onStartNew,
+  onOpenConversation,
 } = {}) => {
   // Addressed per project, so the same component drives a local loop and a
   // cloud one without knowing which it has.
@@ -162,12 +164,11 @@ const AgentPrompt = ({
         setNotice({
           kind: 'busy',
           text: result.busy.message || 'An agent is already working. Stop it first.',
+          action:
+            running && running.id !== session?.id
+              ? { label: `Open “${running.title || 'the running conversation'}”`, id: running.id }
+              : null,
         });
-        if (running && running.id !== session?.id) {
-          switchedHere.current = true;
-          agentWatch(running, projectId);
-          onConversationStarted?.(running);
-        }
         return;
       }
       setPrompt('');
@@ -204,6 +205,17 @@ const AgentPrompt = ({
     }
   };
 
+  // A conversation too large to send can only carry on in a new one, with the
+  // message that failed ready to send again.
+  const startNewWith = draft => {
+    setPrompt(draft || '');
+    if (onStartNew) onStartNew();
+    else agentNew();
+  };
+  const openRunning = id => {
+    if (onOpenConversation) onOpenConversation(id);
+  };
+
   const running = isActive(session);
   const ended =
     Boolean(session) && !running && session.state !== 'queued' && session.state !== 'succeeded';
@@ -228,7 +240,7 @@ const AgentPrompt = ({
       {(turns > 0 || ended) && (
         <div className="mb-3">
           {turns > 0 && <Transcript entries={session.transcript} running={running} />}
-          {ended && <Outcome session={session} />}
+          {ended && <Outcome session={session} onStartNew={startNewWith} />}
         </div>
       )}
 
@@ -299,6 +311,16 @@ const AgentPrompt = ({
           data-testid={`agent-notice-${notice.kind}`}
         >
           {notice.text}
+          {notice.action && onOpenConversation && (
+            <button
+              type="button"
+              onClick={() => openRunning(notice.action.id)}
+              className="ml-2 font-medium underline"
+              data-testid={`agent-notice-${notice.kind}-action`}
+            >
+              {notice.action.label}
+            </button>
+          )}
         </div>
       )}
 
@@ -434,7 +456,10 @@ export function Transcript({ entries, running }) {
   );
 }
 
-function Outcome({ session }) {
+const lastAsked = session =>
+  [...(session.transcript || [])].reverse().find(entry => entry.role === 'user')?.text || '';
+
+function Outcome({ session, onStartNew }) {
   if (session.state === 'cancelled') {
     return (
       <div className="mt-3 text-sm text-gray-500" data-testid="agent-cancelled">
@@ -454,7 +479,19 @@ function Outcome({ session }) {
       </div>
     );
   }
-  return <AgentFailure error={session.error} className="mt-3" testId="agent-failed" />;
+  const tooLarge = describeAgentFailure(session.error, 'turn').code === 'too_large';
+  return (
+    <AgentFailure
+      error={session.error}
+      className="mt-3"
+      testId="agent-failed"
+      action={
+        tooLarge
+          ? { label: 'Start a new conversation', onClick: () => onStartNew(lastAsked(session)) }
+          : null
+      }
+    />
+  );
 }
 
 export default AgentPrompt;
