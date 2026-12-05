@@ -8,7 +8,13 @@ import { render, screen, waitFor, act, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import AgentView from './AgentView';
 import useStore from '../stores/store';
-import { fetchAgentActions, fetchAgentSession, listAgentSessionsPage } from '../api/agent';
+import {
+  deleteAgentSession,
+  fetchAgentActions,
+  fetchAgentSession,
+  listAgentSessionsPage,
+} from '../api/agent';
+import userEvent from '@testing-library/user-event';
 import { subscribe, canDeliver } from '../events/eventSource';
 import { futureFlags } from '../router-config';
 import { writeOnboardingState } from './onboarding/onboardingState';
@@ -17,6 +23,8 @@ jest.mock('../api/agent', () => ({
   fetchAgentActions: jest.fn(),
   fetchAgentSession: jest.fn(),
   listAgentSessionsPage: jest.fn(),
+  deleteAgentSession: jest.fn(),
+  renameAgentSession: jest.fn(),
 }));
 // Tested on its own; here it only has to be on the page.
 jest.mock('./AgentPrompt', () => ({ autoSend, ready, onConversationStarted }) => (
@@ -49,12 +57,11 @@ function Where() {
   return <div data-testid="where">{location.pathname}</div>;
 }
 
-const renderView = (entry = '/agent') =>
+const renderView = (entry = '/agent', props = {}) =>
   render(
     <MemoryRouter future={futureFlags} initialEntries={[entry]}>
       <Routes>
-        <Route path="/agent" element={<AgentView />} />
-        <Route path="/agent/:conversationId" element={<AgentView />} />
+        <Route path="/agent/:conversationId?" element={<AgentView {...props} />} />
       </Routes>
       <Where />
     </MemoryRouter>
@@ -348,5 +355,101 @@ describe('which conversation is open', () => {
     act(() => screen.getByText('started').click());
 
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/agent/started'));
+  });
+});
+
+describe('the Conversations page', () => {
+  const listed = [
+    { id: 's1', title: 'Revenue chart', state: 'succeeded', updated_at: new Date().toISOString() },
+    { id: 's2', title: 'Costs model', state: 'succeeded', updated_at: new Date().toISOString() },
+  ];
+
+  beforeEach(() => {
+    listAgentSessionsPage.mockResolvedValue({ sessions: listed, nextCursor: null });
+  });
+
+  test('lists the conversations beside the open one', async () => {
+    fetchAgentSession.mockResolvedValue({ ...listed[0], transcript: [] });
+
+    renderView('/agent/s1');
+
+    const nav = await screen.findByRole('navigation', { name: 'Conversations' });
+    expect(await within(nav).findByText('Costs model')).toBeInTheDocument();
+    expect(await screen.findByTestId('conversation-title')).toHaveTextContent('Revenue chart');
+    expect(screen.getByTestId('conversations-page')).toHaveAttribute('data-layout', 'wide');
+  });
+
+  test('clicking a row opens that conversation', async () => {
+    fetchAgentSession.mockResolvedValue({ ...listed[1], transcript: [] });
+    renderView('/agent');
+    await settled();
+
+    await userEvent.click(await screen.findByText('Costs model'));
+
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/agent/s2'));
+  });
+
+  test('New leaves the open conversation for an empty one', async () => {
+    fetchAgentSession.mockResolvedValue({ ...listed[0], transcript: [] });
+    renderView('/agent/s1');
+    await waitFor(() => expect(useStore.getState().agentSession?.id).toBe('s1'));
+
+    await userEvent.click(screen.getByTestId('conversation-new'));
+
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/agent$/));
+    expect(useStore.getState().agentSession).toBeNull();
+    expect(screen.getByTestId('conversation-title')).toHaveTextContent('New conversation');
+  });
+
+  test('deleting the open conversation leaves an empty one', async () => {
+    fetchAgentSession.mockResolvedValue({ ...listed[0], transcript: [] });
+    deleteAgentSession.mockResolvedValue();
+    renderView('/agent/s1');
+    await waitFor(() => expect(useStore.getState().agentSession?.id).toBe('s1'));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Delete Revenue chart' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/agent$/));
+    expect(screen.queryByText('Revenue chart')).not.toBeInTheDocument();
+  });
+
+  test('a failed delete says so and keeps the row', async () => {
+    deleteAgentSession.mockRejectedValue(new Error('Failed to delete the conversation'));
+    renderView('/agent');
+    await settled();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete Costs model' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+
+    expect(await screen.findByTestId('conversations-action-error')).toHaveTextContent(
+      'Failed to delete'
+    );
+    expect(screen.getByText('Costs model')).toBeInTheDocument();
+  });
+
+  describe('when narrow', () => {
+    test('the conversation fills the page and the back arrow shows the list', async () => {
+      renderView('/agent', { layout: 'narrow' });
+      await settled();
+
+      expect(screen.queryByRole('navigation', { name: 'Conversations' })).not.toBeInTheDocument();
+      await userEvent.click(screen.getByTestId('conversations-back'));
+
+      expect(screen.getByRole('navigation', { name: 'Conversations' })).toBeInTheDocument();
+      expect(screen.queryByTestId('agent-prompt')).not.toBeInTheDocument();
+    });
+
+    test('opening a conversation from the list goes back to it', async () => {
+      fetchAgentSession.mockResolvedValue({ ...listed[1], transcript: [] });
+      renderView('/agent', { layout: 'narrow' });
+      await settled();
+
+      await userEvent.click(screen.getByTestId('conversations-back'));
+      await userEvent.click(await screen.findByText('Costs model'));
+
+      expect(await screen.findByTestId('agent-prompt')).toBeInTheDocument();
+      expect(screen.queryByRole('navigation', { name: 'Conversations' })).not.toBeInTheDocument();
+    });
   });
 });
