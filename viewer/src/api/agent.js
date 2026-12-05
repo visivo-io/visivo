@@ -84,6 +84,24 @@ export const startAgentSession = async ({
   throw new Error(body.error || 'Failed to start the agent');
 };
 
+/**
+ * One page of the person's conversations, most recently active first.
+ * `query` matches titles and the person's own messages; `cursor` is the
+ * `nextCursor` of the page before.
+ */
+export const listAgentSessionsPage = async ({ projectId, query, cursor, limit } = {}) => {
+  const params = new URLSearchParams();
+  if (query) params.set('q', query);
+  if (cursor) params.set('cursor', cursor);
+  if (limit) params.set('limit', String(limit));
+  const base = getUrl('agentSessions', { projectId });
+  const url = params.toString() ? `${base}?${params}` : base;
+  const response = await apiFetch(url);
+  if (response.status !== 200) throw new Error('Failed to list conversations');
+  const body = await response.json();
+  return { sessions: body.sessions || [], nextCursor: body.next_cursor || null };
+};
+
 export const fetchAgentSession = async (sessionId, projectId) => {
   const response = await apiFetch(getUrl('agentSession', { projectId, sessionId }));
   if (response.status === 200) return await response.json();

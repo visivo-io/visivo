@@ -21,12 +21,16 @@ it produced — including tool calls and their results — or it re-runs work it
 already did.
 """
 
+import base64
+import json
 import threading
 import uuid
 from datetime import datetime
 from enum import Enum
 
 MAX_SESSIONS = 50
+DEFAULT_PAGE = 20
+MAX_PAGE = 100
 TITLE_LENGTH = 60
 MAX_TITLE_LENGTH = 200
 STARTED_ON_KEYS = ("type", "name", "label", "path")
@@ -55,6 +59,27 @@ def clean_title(value):
         return None
     text = " ".join(value.split())[:MAX_TITLE_LENGTH]
     return text or None
+
+
+def encode_cursor(at, session_id):
+    raw = json.dumps({"at": at, "id": session_id}).encode()
+    return base64.urlsafe_b64encode(raw).decode()
+
+
+def decode_cursor(cursor):
+    """``(at, id)`` from a cursor, or ``None`` if it is not one of ours."""
+    try:
+        value = json.loads(base64.urlsafe_b64decode(cursor.encode()))
+        return str(value["at"]), str(value["id"])
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def page_size(value):
+    try:
+        return max(1, min(int(value), MAX_PAGE))
+    except (TypeError, ValueError):
+        return DEFAULT_PAGE
 
 
 def clean_started_on(value):
@@ -163,6 +188,15 @@ class Session:
         entry["pending"] = False
         return entry
 
+    def matches(self, query):
+        needle = query.casefold()
+        if self.title and needle in self.title.casefold():
+            return True
+        return any(
+            entry["role"] == "user" and needle in entry["text"].casefold()
+            for entry in self.transcript
+        )
+
     def to_dict(self, with_transcript=True):
         payload = {
             "id": self.id,
@@ -218,15 +252,40 @@ class SessionManager:
         with self._lock:
             return self._sessions.get(session_id)
 
-    def list(self, limit=20):
+    def list(self, limit=DEFAULT_PAGE):
         """Most recently active first, without transcripts."""
+        return self.page(limit=limit)["sessions"]
+
+    def page(self, query=None, cursor=None, limit=DEFAULT_PAGE):
+        """One page of the list, most recently active first.
+
+        ``query`` matches the title and the person's own messages. ``cursor``
+        is the ``next_cursor`` of the page before.
+        """
+        after = decode_cursor(cursor) if cursor else None
         with self._lock:
-            newest = sorted(
+            ordered = sorted(
                 self._sessions.values(),
-                key=lambda session: session.updated_at,
+                key=lambda session: (session.updated_at.isoformat(), session.id),
                 reverse=True,
-            )[:limit]
-            return [session.to_dict(with_transcript=False) for session in newest]
+            )
+            if query:
+                ordered = [session for session in ordered if session.matches(query)]
+            if after:
+                ordered = [
+                    session
+                    for session in ordered
+                    if (session.updated_at.isoformat(), session.id) < after
+                ]
+            chunk = ordered[:limit]
+            more = len(ordered) > limit
+            last = chunk[-1] if chunk else None
+            return {
+                "sessions": [session.to_dict(with_transcript=False) for session in chunk],
+                "next_cursor": (
+                    encode_cursor(last.updated_at.isoformat(), last.id) if more else None
+                ),
+            }
 
     def rename(self, session_id, title):
         with self._lock:
