@@ -44,6 +44,12 @@ def serve_phase(
     )
     server = None  # Will be set later
 
+    from visivo.agent.sessions import SessionManager
+
+    SessionManager.instance().use_directory(
+        os.path.join(working_dir or os.getcwd(), ".visivo", "agent")
+    )
+
     def on_project_change(one_shot=False):
         def emit_project_changed(dropped_drafts):
             if app.hot_reload_server:
