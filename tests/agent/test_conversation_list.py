@@ -163,3 +163,40 @@ class TestRenaming:
         integration_client.patch(f"/api/agent/{session.id}/", json={"title": "new"})
 
         assert session.updated_at == before
+
+
+class TestDeleting:
+    def test_it_is_gone_from_the_list_and_its_url(self, integration_client, sessions):
+        session = sessions.create("bye")
+
+        response = integration_client.delete(f"/api/projects/p/agent/{session.id}/")
+
+        assert response.status_code == 204
+        assert sessions.list() == []
+        assert integration_client.get(f"/api/agent/{session.id}/").status_code == 404
+
+    def test_deleting_twice_is_a_404(self, integration_client, sessions):
+        session = sessions.create("bye")
+        integration_client.delete(f"/api/agent/{session.id}/")
+
+        assert integration_client.delete(f"/api/agent/{session.id}/").status_code == 404
+
+    def test_a_running_turn_is_stopped_first(self, sessions):
+        session = sessions.create("bye")
+        stopped = []
+        sessions.attach_cancel(session.id, lambda: stopped.append(True))
+        sessions.set_state(session.id, SessionState.RUNNING)
+
+        sessions.delete(session.id)
+
+        assert stopped == [True]
+        assert sessions.get(session.id) is None
+
+    def test_a_late_report_from_its_turn_is_dropped(self, sessions):
+        session = sessions.create("bye")
+        sessions.delete(session.id)
+
+        sessions.remember(session.id, [], "late answer")
+        sessions.progress(session.id, text="late")
+
+        assert sessions.get(session.id) is None

@@ -148,6 +148,13 @@ def register_agent_views(app, flask_app):
             return jsonify({"error": "Session not found"}), 404
         return jsonify(session.to_dict(with_transcript=False))
 
+    @app.route("/api/agent/<session_id>/", methods=["DELETE"])
+    @app.route("/api/projects/<project_id>/agent/<session_id>/", methods=["DELETE"])
+    def delete_agent_session(session_id, project_id=None):
+        if not sessions.delete(session_id):
+            return jsonify({"error": "Session not found"}), 404
+        return Response(status=204)
+
     @app.route("/api/agent/<session_id>/cancel/", methods=["POST"])
     @app.route("/api/projects/<project_id>/agent/<session_id>/cancel/", methods=["POST"])
     def cancel_agent_session(session_id, project_id=None):

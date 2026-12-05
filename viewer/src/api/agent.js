@@ -110,3 +110,11 @@ export const renameAgentSession = async (sessionId, title, projectId) => {
   if (response.status === 200) return body;
   throw new Error(body.error || 'Failed to rename the conversation');
 };
+
+export const deleteAgentSession = async (sessionId, projectId) => {
+  const response = await apiFetch(getUrl('agentSession', { projectId, sessionId }), {
+    method: 'DELETE',
+  });
+  if (response.status === 204 || response.status === 404) return;
+  throw new Error('Failed to delete the conversation');
+};

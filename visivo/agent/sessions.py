@@ -236,6 +236,17 @@ class SessionManager:
             session.title = title
             return session
 
+    def delete(self, session_id):
+        """Stop the conversation's turn if one is running, then forget it."""
+        if self.get(session_id) is None:
+            return False
+        self.cancel(session_id)
+        with self._lock:
+            self._sessions.pop(session_id, None)
+            if session_id in self._order:
+                self._order.remove(session_id)
+        return True
+
     def add_turn(self, session_id, prompt):
         """Continue an existing conversation. Returns the session, or None if
         it has been evicted — a caller must not silently start a new one under
