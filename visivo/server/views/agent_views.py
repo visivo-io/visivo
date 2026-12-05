@@ -20,7 +20,7 @@ from flask import Response, jsonify, request, send_from_directory
 
 from visivo.agent.model_config import AgentNotConfigured, resolve
 from visivo.agent.runner import start
-from visivo.agent.sessions import SessionManager, clean_title
+from visivo.agent.sessions import SessionManager, clean_title, page_size
 from visivo.logger.logger import Logger
 
 # One at a time. Two loops editing the same draft tier would interleave writes
@@ -36,7 +36,14 @@ def register_agent_views(app, flask_app):
     @app.route("/api/agent/", methods=["GET"])
     @app.route("/api/projects/<project_id>/agent/", methods=["GET"])
     def list_agent_sessions(project_id=None):
-        return jsonify({"sessions": sessions.list()})
+        query = (request.args.get("q") or "").strip()
+        return jsonify(
+            sessions.page(
+                query=query or None,
+                cursor=request.args.get("cursor"),
+                limit=page_size(request.args.get("limit")),
+            )
+        )
 
     @app.route("/api/agent/captures/<capture_id>.png", methods=["GET"])
     @app.route("/api/projects/<project_id>/agent/captures/<capture_id>.png", methods=["GET"])
