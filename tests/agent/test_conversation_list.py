@@ -7,7 +7,7 @@ import pytest
 from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
-from visivo.agent.sessions import SessionManager, SessionState, clean_started_on
+from visivo.agent.sessions import SessionManager, SessionState, clean_started_on, title_from
 
 
 @pytest.fixture(autouse=True)
@@ -100,3 +100,66 @@ class TestOrder:
         older.updated_at = datetime.now() + timedelta(seconds=5)
 
         assert [s["id"] for s in sessions.list()] == [older.id, newer.id]
+
+
+TITLE_CASES = [
+    ("Build me a revenue dashboard", "Build me a revenue dashboard"),
+    ("  spaced   out\tprompt  ", "spaced out prompt"),
+    ("\n\nfirst line\nsecond line", "first line"),
+    (
+        "Make a chart of monthly revenue by region and then add it to the sales dashboard",
+        "Make a chart of monthly revenue by region and then add it…",
+    ),
+    ("x" * 80, "x" * 60 + "…"),
+    ("   \n  ", None),
+    ("📈 chart the 📉 drops", "📈 chart the 📉 drops"),
+]
+
+
+class TestTitles:
+    @pytest.mark.parametrize("prompt,title", TITLE_CASES)
+    def test_the_first_message_gives_the_title(self, prompt, title):
+        assert title_from(prompt) == title
+
+    def test_a_new_conversation_has_one(self, sessions):
+        assert sessions.create("Chart revenue").to_dict()["title"] == "Chart revenue"
+
+    def test_a_later_turn_keeps_it(self, sessions):
+        session = sessions.create("Chart revenue")
+        sessions.add_turn(session.id, "and costs")
+
+        assert session.title == "Chart revenue"
+
+
+class TestRenaming:
+    def test_it_renames(self, integration_client, sessions):
+        session = sessions.create("old")
+
+        response = integration_client.patch(
+            f"/api/projects/p/agent/{session.id}/", json={"title": "  New   name "}
+        )
+
+        assert response.status_code == 200
+        assert response.get_json()["title"] == "New name"
+        assert "transcript" not in response.get_json()
+
+    def test_an_empty_title_is_refused(self, integration_client, sessions):
+        session = sessions.create("old")
+
+        response = integration_client.patch(f"/api/agent/{session.id}/", json={"title": "  "})
+
+        assert response.status_code == 400
+        assert session.title == "old"
+
+    def test_an_unknown_conversation_is_a_404(self, integration_client):
+        response = integration_client.patch("/api/agent/nope/", json={"title": "x"})
+
+        assert response.status_code == 404
+
+    def test_it_does_not_count_as_activity(self, integration_client, sessions):
+        session = sessions.create("old")
+        before = session.updated_at
+
+        integration_client.patch(f"/api/agent/{session.id}/", json={"title": "new"})
+
+        assert session.updated_at == before

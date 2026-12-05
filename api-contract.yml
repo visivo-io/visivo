@@ -635,6 +635,7 @@ entries:
     path: /api/projects/{projectId}/agent/{sessionId}/
     verbs:
     - GET
+    - PATCH
     serves:
     - studio
     - cloud
