@@ -105,7 +105,13 @@ def register_agent_views(app, flask_app):
         for name, value in overlay.items():
             os.environ.setdefault(name, value)
 
-        session = start(flask_app, prompt, model, session_id=continuing)
+        session = start(
+            flask_app,
+            prompt,
+            model,
+            session_id=continuing,
+            started_on=body.get("started_on"),
+        )
         if session is None:
             # Evicted between the check above and here. Vanishingly unlikely,
             # and still not something to answer by starting a conversation the
