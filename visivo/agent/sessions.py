@@ -23,12 +23,14 @@ already did.
 
 import base64
 import json
+import os
+import tempfile
 import threading
 import uuid
 from datetime import datetime
 from enum import Enum
 
-MAX_SESSIONS = 50
+INTERRUPTED = "visivo serve stopped while this turn was running. Send it again to carry on."
 DEFAULT_PAGE = 20
 MAX_PAGE = 100
 TITLE_LENGTH = 60
@@ -124,12 +126,24 @@ class Session:
         # than a bug. Mirrors the action codes the endpoints already return, so
         # the tab has one branch for a limit however it was hit.
         self.action = None
-        # pydantic-ai's own message objects, for the model.
-        self.history = []
+        # pydantic-ai's own message objects, for the model. Read from disk
+        # only when the conversation is continued.
+        self._history = []
+        self._store = None
         # What a person reads. Kept separately because the two answer different
         # questions: the model needs its own tool calls replayed verbatim, a
         # reader needs to know who said what.
         self.transcript = []
+
+    @property
+    def history(self):
+        if self._history is None:
+            self._history = self._store.load_history(self.id) if self._store else []
+        return self._history
+
+    @history.setter
+    def history(self, value):
+        self._history = value
 
     def say(self, role, text, actions=None, pending=False, items=None):
         """Add to what a person reads.
@@ -217,6 +231,113 @@ class Session:
         return payload
 
 
+def _write_json(path, payload):
+    directory = os.path.dirname(path)
+    os.makedirs(directory, exist_ok=True)
+    handle, temporary = tempfile.mkstemp(dir=directory, suffix=".tmp")
+    try:
+        with os.fdopen(handle, "w") as file:
+            json.dump(payload, file)
+        os.replace(temporary, path)
+    except BaseException:
+        if os.path.exists(temporary):
+            os.remove(temporary)
+        raise
+
+
+class SessionStore:
+    """Conversations on disk, one pair of files each, so they outlive the process.
+
+    ``<id>.json`` holds what the list and the transcript need and is read at
+    start-up. ``<id>.history.json`` holds the model's messages, which can be
+    large, and is read only when the conversation is continued.
+    """
+
+    def __init__(self, directory):
+        self.directory = directory
+
+    def _meta_path(self, session_id):
+        return os.path.join(self.directory, f"{session_id}.json")
+
+    def _history_path(self, session_id):
+        return os.path.join(self.directory, f"{session_id}.history.json")
+
+    def save(self, session, with_history=False):
+        _write_json(
+            self._meta_path(session.id),
+            {
+                "id": session.id,
+                "prompt": session.prompt,
+                "title": session.title,
+                "started_on": session.started_on,
+                "state": session.state.value,
+                "output": session.output,
+                "error": session.error,
+                "action": session.action,
+                "created_at": session.created_at.isoformat(),
+                "updated_at": session.updated_at.isoformat(),
+                "transcript": session.transcript,
+            },
+        )
+        if with_history:
+            from pydantic_ai.messages import ModelMessagesTypeAdapter
+
+            _write_json(
+                self._history_path(session.id),
+                ModelMessagesTypeAdapter.dump_python(session.history, mode="json"),
+            )
+
+    def load_history(self, session_id):
+        from pydantic_ai.messages import ModelMessagesTypeAdapter
+
+        path = self._history_path(session_id)
+        if not os.path.exists(path):
+            return []
+        with open(path) as file:
+            return ModelMessagesTypeAdapter.validate_python(json.load(file))
+
+    def remove(self, session_id):
+        for path in (self._meta_path(session_id), self._history_path(session_id)):
+            if os.path.exists(path):
+                os.remove(path)
+
+    def load_all(self):
+        """Every conversation on disk. A file that cannot be read is skipped."""
+        from visivo.logger.logger import Logger
+
+        if not os.path.isdir(self.directory):
+            return []
+        loaded = []
+        for name in os.listdir(self.directory):
+            if not name.endswith(".json") or name.endswith(".history.json"):
+                continue
+            try:
+                with open(os.path.join(self.directory, name)) as file:
+                    loaded.append(self._session_from(json.load(file)))
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                Logger.instance().error(f"Skipped agent conversation {name}: {error}")
+        return loaded
+
+    def _session_from(self, data):
+        session = Session(data["id"], data.get("prompt") or "", started_on=data.get("started_on"))
+        session.title = data.get("title")
+        session.state = SessionState(data["state"])
+        session.output = data.get("output")
+        session.error = data.get("error")
+        session.action = data.get("action")
+        session.created_at = datetime.fromisoformat(data["created_at"])
+        session.updated_at = datetime.fromisoformat(data["updated_at"])
+        session.transcript = list(data.get("transcript") or [])
+        session._store = self
+        session._history = None
+        if session.state not in FINISHED:
+            session.state = SessionState.FAILED
+            session.error = INTERRUPTED
+            session.settle()
+            self.save(session)
+        return session
+
+
 class SessionManager:
     _instance = None
     _instance_lock = threading.Lock()
@@ -231,8 +352,29 @@ class SessionManager:
 
     def _init(self):
         self._sessions = {}
-        self._order = []
         self._lock = threading.Lock()
+        self._store = None
+
+    def use_directory(self, directory):
+        """Keep conversations in ``directory`` and load the ones already there."""
+        store = SessionStore(directory)
+        loaded = store.load_all()
+        with self._lock:
+            self._store = store
+            for session in loaded:
+                self._sessions.setdefault(session.id, session)
+
+    def _save(self, session, with_history=False):
+        """Called with the lock held, so writes land in the order they happened."""
+        if self._store is None:
+            return
+        session._store = self._store
+        try:
+            self._store.save(session, with_history=with_history)
+        except OSError as error:
+            from visivo.logger.logger import Logger
+
+            Logger.instance().error(f"Could not save agent conversation {session.id}: {error}")
 
     @classmethod
     def instance(cls):
@@ -243,9 +385,7 @@ class SessionManager:
         session.say("user", prompt)
         with self._lock:
             self._sessions[session.id] = session
-            self._order.append(session.id)
-            while len(self._order) > MAX_SESSIONS:
-                self._sessions.pop(self._order.pop(0), None)
+            self._save(session)
         return session
 
     def get(self, session_id):
@@ -293,6 +433,7 @@ class SessionManager:
             if session is None:
                 return None
             session.title = title
+            self._save(session)
             return session
 
     def delete(self, session_id):
@@ -302,8 +443,8 @@ class SessionManager:
         self.cancel(session_id)
         with self._lock:
             self._sessions.pop(session_id, None)
-            if session_id in self._order:
-                self._order.remove(session_id)
+            if self._store is not None:
+                self._store.remove(session_id)
         return True
 
     def add_turn(self, session_id, prompt):
@@ -320,6 +461,7 @@ class SessionManager:
             session.state = SessionState.QUEUED
             session.updated_at = datetime.now()
             session.say("user", prompt)
+            self._save(session)
             return session
 
     def remember(self, session_id, history, answer, actions=None):
@@ -330,6 +472,7 @@ class SessionManager:
             session.history = history
             if session.settle(answer, actions=actions) is None and answer:
                 session.say("agent", answer, actions=actions)
+            self._save(session, with_history=True)
 
     def progress(self, session_id, text=None, actions=None, items=None):
         """Report what the turn in flight has done so far.
@@ -343,6 +486,7 @@ class SessionManager:
                 return None
             session.progress(text=text, actions=actions, items=items)
             session.updated_at = datetime.now()
+            self._save(session)
             return session
 
     def settle(self, session_id, text=None, actions=None):
@@ -352,6 +496,7 @@ class SessionManager:
             if session is None:
                 return None
             session.settle(text, actions=actions)
+            self._save(session)
             return session
 
     def active(self):
@@ -371,6 +516,7 @@ class SessionManager:
                 session.error = error
             if action is not None:
                 session.action = action
+            self._save(session)
 
     def attach_cancel(self, session_id, cancel):
         """Registered BEFORE the loop starts. Registering after would leave a
