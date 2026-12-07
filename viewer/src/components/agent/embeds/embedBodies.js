@@ -9,7 +9,7 @@ export const EMBED_BODIES = {
   run: { Body: lazy(() => import('./RunCardBody')), height: 40 },
   chart: { Body: named('ChartCardBody'), height: VIZ_HEIGHT },
   insight: { Body: named('InsightCardBody'), height: VIZ_HEIGHT },
-  table: { Body: named('TableCardBody'), height: 220 },
-  model: { Body: named('ModelCardBody'), height: 220 },
+  table: { Body: named('TableCardBody'), height: 300 },
+  model: { Body: named('ModelCardBody'), height: 300 },
   dashboard: { Body: named('DashboardCardBody'), height: 220 },
 };
