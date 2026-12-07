@@ -636,6 +636,7 @@ entries:
     verbs:
     - GET
     - PATCH
+    - DELETE
     serves:
     - studio
     - cloud

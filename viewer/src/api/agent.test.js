@@ -6,6 +6,7 @@
  * socket happens to exist.
  */
 import {
+  deleteAgentSession,
   fetchAgentActions,
   listAgentSessions,
   renameAgentSession,
@@ -148,5 +149,27 @@ describe('renameAgentSession', () => {
     });
 
     await expect(renameAgentSession('s1', ' ')).rejects.toThrow('A title is required.');
+  });
+});
+
+describe('deleteAgentSession', () => {
+  it('deletes the conversation', async () => {
+    apiFetch.mockResolvedValue({ status: 204 });
+
+    await deleteAgentSession('s1');
+
+    expect(apiFetch.mock.calls[0][1].method).toBe('DELETE');
+  });
+
+  it('treats one that is already gone as deleted', async () => {
+    apiFetch.mockResolvedValue({ status: 404 });
+
+    await expect(deleteAgentSession('s1')).resolves.toBeUndefined();
+  });
+
+  it('throws on a failure', async () => {
+    apiFetch.mockResolvedValue({ status: 500 });
+
+    await expect(deleteAgentSession('s1')).rejects.toThrow('Failed to delete the conversation');
   });
 });
