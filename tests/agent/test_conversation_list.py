@@ -260,3 +260,101 @@ class TestSearchAndPaging:
         body = self._get(integration_client, limit="lots", cursor="not-a-cursor")
 
         assert len(body["sessions"]) == 3
+
+
+class TestSurvivingARestart:
+    def _restart(self, sessions, directory):
+        sessions._init()
+        sessions.use_directory(str(directory))
+        return sessions
+
+    def test_conversations_come_back_with_their_context(self, integration_app, sessions, tmp_path):
+        sessions.use_directory(str(tmp_path))
+        model = FunctionModel(lambda messages, info: ModelResponse(parts=[TextPart("ok")]))
+        from visivo.agent.runner import start
+
+        first = start(integration_app, "remember platypus", model, session_manager=sessions)
+        _settle(sessions, first.id)
+        sessions.rename(first.id, "Platypus")
+        second = sessions.create("other")
+
+        self._restart(sessions, tmp_path)
+
+        assert {s["id"] for s in sessions.list()} == {first.id, second.id}
+        restored = sessions.get(first.id)
+        assert restored.title == "Platypus"
+        assert [e["text"] for e in restored.transcript] == ["remember platypus", "ok"]
+        assert "remember platypus" in str(restored.history)
+
+    def test_continuing_after_a_restart_hands_the_model_the_history(
+        self, integration_app, sessions, tmp_path
+    ):
+        sessions.use_directory(str(tmp_path))
+        seen = []
+
+        def respond(messages, info: AgentInfo):
+            seen.append(str(messages))
+            return ModelResponse(parts=[TextPart("ok")])
+
+        from visivo.agent.runner import start
+
+        first = start(
+            integration_app, "remember platypus", FunctionModel(respond), session_manager=sessions
+        )
+        _settle(sessions, first.id)
+        self._restart(sessions, tmp_path)
+
+        start(
+            integration_app,
+            "what did I say?",
+            FunctionModel(respond),
+            session_manager=sessions,
+            session_id=first.id,
+        )
+        _settle(sessions, first.id)
+
+        assert "remember platypus" in seen[-1]
+
+    def test_a_turn_cut_off_by_the_restart_shows_as_failed(self, sessions, tmp_path):
+        sessions.use_directory(str(tmp_path))
+        session = sessions.create("go")
+        sessions.set_state(session.id, SessionState.RUNNING)
+        sessions.progress(session.id, text="working…")
+
+        self._restart(sessions, tmp_path)
+
+        restored = sessions.get(session.id)
+        assert restored.state == SessionState.FAILED
+        assert "stopped" in restored.error
+        assert restored.in_flight() is None
+
+    def test_a_deleted_conversation_stays_deleted(self, sessions, tmp_path):
+        sessions.use_directory(str(tmp_path))
+        session = sessions.create("bye")
+        sessions.delete(session.id)
+
+        self._restart(sessions, tmp_path)
+
+        assert sessions.get(session.id) is None
+        assert list(tmp_path.iterdir()) == []
+
+    def test_a_damaged_file_is_skipped(self, sessions, tmp_path):
+        sessions.use_directory(str(tmp_path))
+        kept = sessions.create("kept")
+        (tmp_path / "broken.json").write_text("{not json")
+
+        self._restart(sessions, tmp_path)
+
+        assert [s["id"] for s in sessions.list()] == [kept.id]
+
+    def test_there_is_no_limit_on_how_many_are_kept(self, sessions):
+        for index in range(60):
+            sessions.create(f"conversation {index}")
+
+        assert len(sessions.page(limit=100)["sessions"]) == 60
+
+    def test_without_a_directory_nothing_is_written(self, sessions, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        sessions.create("in memory")
+
+        assert list(tmp_path.iterdir()) == []
