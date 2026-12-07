@@ -9,6 +9,7 @@ import {
   deleteAgentSession,
   fetchAgentActions,
   listAgentSessions,
+  listAgentSessionsPage,
   renameAgentSession,
   startAgentSession,
 } from './agent';
@@ -171,5 +172,29 @@ describe('deleteAgentSession', () => {
     apiFetch.mockResolvedValue({ status: 500 });
 
     await expect(deleteAgentSession('s1')).rejects.toThrow('Failed to delete the conversation');
+  });
+});
+
+describe('listAgentSessionsPage', () => {
+  it('asks for a search and the next page', async () => {
+    apiFetch.mockResolvedValue({
+      status: 200,
+      json: async () => ({ sessions: [{ id: 's1' }], next_cursor: 'abc' }),
+    });
+
+    const page = await listAgentSessionsPage({ query: 'revenue', cursor: 'xyz', limit: 10 });
+
+    expect(page).toEqual({ sessions: [{ id: 's1' }], nextCursor: 'abc' });
+    const url = apiFetch.mock.calls[0][0];
+    expect(url).toContain('q=revenue');
+    expect(url).toContain('cursor=xyz');
+    expect(url).toContain('limit=10');
+  });
+
+  it('sends no query string when there is nothing to ask', async () => {
+    apiFetch.mockResolvedValue({ status: 200, json: async () => ({ sessions: [] }) });
+
+    expect(await listAgentSessionsPage()).toEqual({ sessions: [], nextCursor: null });
+    expect(apiFetch.mock.calls[0][0]).not.toContain('?');
   });
 });

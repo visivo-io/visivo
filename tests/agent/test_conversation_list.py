@@ -200,3 +200,63 @@ class TestDeleting:
         sessions.progress(session.id, text="late")
 
         assert sessions.get(session.id) is None
+
+
+class TestSearchAndPaging:
+    def _three(self, sessions):
+        made = []
+        for offset, prompt in enumerate(["Revenue chart", "Costs model", "Churn dashboard"]):
+            session = sessions.create(prompt)
+            session.updated_at = datetime(2026, 1, 1) + timedelta(minutes=offset)
+            made.append(session)
+        return made
+
+    def _get(self, client, **params):
+        return client.get("/api/projects/p/agent/", query_string=params).get_json()
+
+    def test_a_query_matches_the_title(self, integration_client, sessions):
+        revenue, _, _ = self._three(sessions)
+
+        body = self._get(integration_client, q="REVENUE")
+
+        assert [s["id"] for s in body["sessions"]] == [revenue.id]
+
+    def test_a_query_matches_a_later_message(self, integration_client, sessions):
+        _, costs, _ = self._three(sessions)
+        sessions.add_turn(costs.id, "now split it by region")
+        sessions.set_state(costs.id, SessionState.SUCCEEDED)
+
+        body = self._get(integration_client, q="by region")
+
+        assert [s["id"] for s in body["sessions"]] == [costs.id]
+
+    def test_the_agents_words_do_not_match(self, integration_client, sessions):
+        _, costs, _ = self._three(sessions)
+        sessions.remember(costs.id, [], "I used a secret word: platypus")
+
+        assert self._get(integration_client, q="platypus")["sessions"] == []
+
+    def test_no_match_is_an_empty_list(self, integration_client, sessions):
+        self._three(sessions)
+
+        assert self._get(integration_client, q="nothing like it") == {
+            "sessions": [],
+            "next_cursor": None,
+        }
+
+    def test_pages_return_every_conversation_once(self, integration_client, sessions):
+        revenue, costs, churn = self._three(sessions)
+
+        first = self._get(integration_client, limit=2)
+        second = self._get(integration_client, limit=2, cursor=first["next_cursor"])
+
+        assert [s["id"] for s in first["sessions"]] == [churn.id, costs.id]
+        assert [s["id"] for s in second["sessions"]] == [revenue.id]
+        assert second["next_cursor"] is None
+
+    def test_a_bad_cursor_or_limit_falls_back(self, integration_client, sessions):
+        self._three(sessions)
+
+        body = self._get(integration_client, limit="lots", cursor="not-a-cursor")
+
+        assert len(body["sessions"]) == 3
