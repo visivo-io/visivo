@@ -147,6 +147,25 @@ describe('AgentPrompt', () => {
     );
   });
 
+  it('offers to open the running conversation instead of switching to it', async () => {
+    startAgentSession.mockResolvedValue({
+      busy: {
+        session: session('running', { id: 'other', title: 'Revenue work' }),
+        message: 'Busy.',
+      },
+    });
+    const onOpenConversation = jest.fn();
+    render(<AgentPrompt onOpenConversation={onOpenConversation} />);
+
+    await userEvent.type(screen.getByLabelText('What should the agent do?'), 'go');
+    await userEvent.click(screen.getByTestId('agent-send'));
+    await userEvent.click(await screen.findByTestId('agent-notice-busy-action'));
+
+    expect(onOpenConversation).toHaveBeenCalledWith('other');
+    expect(useStore.getState().agentSession).toBeNull();
+    expect(screen.getByLabelText('What should the agent do?')).toHaveValue('go');
+  });
+
   it('says so without opening it when the running turn is not ours to see', async () => {
     startAgentSession.mockResolvedValue({ busy: { session: null, message: 'Busy.' } });
     render(<AgentPrompt />);
@@ -573,7 +592,10 @@ describe('the open conversation', () => {
     fetchAgentSession.mockResolvedValue(session('succeeded', { id: 'new' }));
     const onConversationStarted = jest.fn();
     render(
-      <AgentPrompt startedOn={{ label: 'Explorer' }} onConversationStarted={onConversationStarted} />
+      <AgentPrompt
+        startedOn={{ label: 'Explorer' }}
+        onConversationStarted={onConversationStarted}
+      />
     );
 
     await userEvent.type(await screen.findByLabelText('What should the agent do?'), 'go');
@@ -727,6 +749,44 @@ describe('running out of credit mid-turn', () => {
       'something actually broke'
     );
     expect(screen.queryByTestId('agent-limit-reached')).not.toBeInTheDocument();
+  });
+});
+
+describe('a conversation too large to send', () => {
+  const tooLarge = () =>
+    session('failed', {
+      error:
+        'This conversation has grown too large to send. Start a new one to carry on with what you were doing.',
+      transcript: [said('user', 'earlier'), said('user', 'add a revenue chart')],
+    });
+
+  it('starts a new conversation with the message that failed', async () => {
+    openConversation(tooLarge());
+    const onStartNew = jest.fn(() => useStore.getState().agentNew());
+    render(<AgentPrompt onStartNew={onStartNew} />);
+
+    await userEvent.click(await screen.findByTestId('agent-failed-action'));
+
+    expect(onStartNew).toHaveBeenCalled();
+    expect(screen.getByLabelText('What should the agent do?')).toHaveValue('add a revenue chart');
+    expect(screen.queryByTestId('agent-failed')).not.toBeInTheDocument();
+  });
+
+  it('works without a page to navigate', async () => {
+    openConversation(tooLarge());
+    render(<AgentPrompt />);
+
+    await userEvent.click(await screen.findByText('Start a new conversation'));
+
+    expect(useStore.getState().agentSession).toBeNull();
+  });
+
+  it('an ordinary failure offers no new conversation', async () => {
+    openConversation(session('failed', { error: 'the provider said no' }));
+    render(<AgentPrompt />);
+
+    await screen.findByTestId('agent-failed');
+    expect(screen.queryByTestId('agent-failed-action')).not.toBeInTheDocument();
   });
 });
 
