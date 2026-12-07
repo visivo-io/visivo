@@ -544,13 +544,13 @@ def _builds(*results):
 
 
 def _retry_prompts(messages):
-    from pydantic_ai.messages import RetryPromptPart
+    from pydantic_ai.messages import RetryFeedbackPart, RetryPromptPart
 
     return [
         part.content
         for message in messages
         for part in getattr(message, "parts", [])
-        if isinstance(part, RetryPromptPart)
+        if isinstance(part, (RetryPromptPart, RetryFeedbackPart))
     ]
 
 

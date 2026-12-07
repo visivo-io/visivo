@@ -141,37 +141,15 @@ def normalise_completion(payload):
     return payload
 
 
-def _completion_schema():
-    try:
-        from pydantic_ai.models.openai import LenientChatCompletion
-
-        return LenientChatCompletion
-    except ImportError:
-        from pydantic_ai.models.openai import _ChatCompletion
-
-        return _ChatCompletion
-
-
 def _cloud_chat_model_class():
-    """``OpenAIChatModel`` that repairs a relayed completion before validating it.
+    from pydantic_ai.models.openai import LenientChatCompletion, OpenAIChatModel
 
-    pydantic-ai renamed the hook from ``_validate_completion`` to the public
-    ``validate_completion`` (2.7x); the override goes on whichever one this
-    version calls.
-    """
-    from pydantic_ai.models.openai import OpenAIChatModel
+    class CloudChatModel(OpenAIChatModel):
+        def validate_completion(self, response):
+            payload = normalise_completion(response.model_dump(warnings=False))
+            return LenientChatCompletion.model_validate(payload)
 
-    schema = _completion_schema()
-
-    def validate(self, response):
-        return schema.model_validate(normalise_completion(response.model_dump(warnings=False)))
-
-    hook = (
-        "validate_completion"
-        if "validate_completion" in vars(OpenAIChatModel)
-        else "_validate_completion"
-    )
-    return type("CloudChatModel", (OpenAIChatModel,), {hook: validate})
+    return CloudChatModel
 
 
 def relay_model(base_url, api_key, model_name=CLOUD_MODEL_NAME, headers=None):
