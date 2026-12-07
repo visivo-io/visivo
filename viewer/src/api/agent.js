@@ -41,7 +41,13 @@ export const listAgentSessions = async ({ projectId } = {}) => {
  * same draft tier would interleave), and 400 `configure_agent` when no API key
  * is set, which is the first-run case and carries its own instructions.
  */
-export const startAgentSession = async ({ projectId, prompt, model, sessionId } = {}) => {
+export const startAgentSession = async ({
+  projectId,
+  prompt,
+  model,
+  sessionId,
+  startedOn,
+} = {}) => {
   const response = await apiFetch(getUrl('agentSessions', { projectId }), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -50,6 +56,7 @@ export const startAgentSession = async ({ projectId, prompt, model, sessionId } 
       ...(model ? { model } : {}),
       // Continues the conversation. Absent starts a new one.
       ...(sessionId ? { session_id: sessionId } : {}),
+      ...(!sessionId && startedOn ? { started_on: startedOn } : {}),
     }),
   });
   const body = await response.json().catch(() => ({}));
@@ -91,4 +98,15 @@ export const cancelAgentSession = async (sessionId, projectId) => {
   });
   if (response.status === 200) return await response.json();
   throw new Error('Failed to stop the agent');
+};
+
+export const renameAgentSession = async (sessionId, title, projectId) => {
+  const response = await apiFetch(getUrl('agentSession', { projectId, sessionId }), {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title }),
+  });
+  const body = await response.json().catch(() => ({}));
+  if (response.status === 200) return body;
+  throw new Error(body.error || 'Failed to rename the conversation');
 };

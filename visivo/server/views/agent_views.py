@@ -20,7 +20,7 @@ from flask import Response, jsonify, request, send_from_directory
 
 from visivo.agent.model_config import AgentNotConfigured, resolve
 from visivo.agent.runner import start
-from visivo.agent.sessions import SessionManager
+from visivo.agent.sessions import SessionManager, clean_title
 from visivo.logger.logger import Logger
 
 # One at a time. Two loops editing the same draft tier would interleave writes
@@ -136,6 +136,17 @@ def register_agent_views(app, flask_app):
         if session is None:
             return jsonify({"error": "Session not found"}), 404
         return jsonify(session.to_dict())
+
+    @app.route("/api/agent/<session_id>/", methods=["PATCH"])
+    @app.route("/api/projects/<project_id>/agent/<session_id>/", methods=["PATCH"])
+    def rename_agent_session(session_id, project_id=None):
+        title = clean_title((request.get_json(silent=True) or {}).get("title"))
+        if title is None:
+            return jsonify({"error": "A title is required."}), 400
+        session = sessions.rename(session_id, title)
+        if session is None:
+            return jsonify({"error": "Session not found"}), 404
+        return jsonify(session.to_dict(with_transcript=False))
 
     @app.route("/api/agent/<session_id>/cancel/", methods=["POST"])
     @app.route("/api/projects/<project_id>/agent/<session_id>/cancel/", methods=["POST"])
