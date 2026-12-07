@@ -434,16 +434,25 @@ class TestCloudCompletionsAreNormalised:
         )
 
     def test_the_built_model_accepts_what_crashed_the_turn(self, monkeypatch):
+        from openai.types import chat
+
         monkeypatch.setattr(cloud_model, "token", lambda h=None: "tok")
         model = cloud_model.build(HOST)
-        response = type(
-            "R", (), {"model_dump": lambda s: self._payload("malformed_function_call", None)}
-        )()
+        response = chat.ChatCompletion.model_construct(
+            **self._payload("malformed_function_call", None)
+        )
 
-        validated = model._validate_completion(response)
+        processed = model._process_response(response)
 
-        assert validated.choices[0].finish_reason == "stop"
-        assert validated.usage.completion_tokens == 0
+        assert processed.usage.output_tokens == 0
+
+    def test_a_relay_model_carries_its_headers(self):
+        model = cloud_model.relay_model(
+            "https://core.example/api/inference", "tok", headers={"Host": "core"}
+        )
+
+        assert model.client.default_headers["Host"] == "core"
+        assert str(model.client.base_url).startswith("https://core.example/api/inference")
 
 
 class TestTheCapabilityCheck:

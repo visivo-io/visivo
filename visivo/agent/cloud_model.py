@@ -141,32 +141,57 @@ def normalise_completion(payload):
     return payload
 
 
+def _completion_schema():
+    try:
+        from pydantic_ai.models.openai import LenientChatCompletion
+
+        return LenientChatCompletion
+    except ImportError:
+        from pydantic_ai.models.openai import _ChatCompletion
+
+        return _ChatCompletion
+
+
 def _cloud_chat_model_class():
-    from pydantic_ai.models.openai import OpenAIChatModel, _ChatCompletion
+    """``OpenAIChatModel`` that repairs a relayed completion before validating it.
 
-    class CloudChatModel(OpenAIChatModel):
-        def _validate_completion(self, response):
-            return _ChatCompletion.model_validate(normalise_completion(response.model_dump()))
+    pydantic-ai renamed the hook from ``_validate_completion`` to the public
+    ``validate_completion`` (2.7x); the override goes on whichever one this
+    version calls.
+    """
+    from pydantic_ai.models.openai import OpenAIChatModel
 
-    return CloudChatModel
+    schema = _completion_schema()
+
+    def validate(self, response):
+        return schema.model_validate(normalise_completion(response.model_dump(warnings=False)))
+
+    hook = (
+        "validate_completion"
+        if "validate_completion" in vars(OpenAIChatModel)
+        else "_validate_completion"
+    )
+    return type("CloudChatModel", (OpenAIChatModel,), {hook: validate})
+
+
+def relay_model(base_url, api_key, model_name=CLOUD_MODEL_NAME, headers=None):
+    """A model that talks to a Visivo Cloud inference relay at ``base_url``.
+
+    The one place a relayed model is built, so the local loop and core's runner
+    get the same repairs.
+    """
+    from openai import AsyncOpenAI
+    from pydantic_ai.providers.openai import OpenAIProvider
+
+    client = AsyncOpenAI(base_url=base_url, api_key=api_key, default_headers=headers or None)
+    return _cloud_chat_model_class()(model_name, provider=OpenAIProvider(openai_client=client))
 
 
 def build(host=None, model_name=CLOUD_MODEL_NAME):
-    """A pydantic-ai model that talks to core.
-
-    Imported lazily: the OpenAI client is only needed on the cloud path, and a
-    BYO-key run should not pay to import it.
-    """
-    from pydantic_ai.providers.openai import OpenAIProvider
-
+    """A pydantic-ai model that talks to core."""
     where = base_url(host)
-    model = _cloud_chat_model_class()(
-        model_name,
-        provider=OpenAIProvider(base_url=where, api_key=token(host)),
-    )
+    model = relay_model(where, token(host), model_name)
     # Recorded so a failure can say which deployment it was talking to.
-    # `agent: host:` can point anywhere, and naming the DEFAULT host in an
-    # error about a different one is worse than naming none.
     model._visivo_endpoint = where
     return model
 

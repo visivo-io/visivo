@@ -26,6 +26,7 @@ is what makes an autonomous loop safe to ship, because the blast radius of a
 hijacked agent is a draft someone can discard.
 """
 
+import json
 import re
 from dataclasses import replace
 from typing import Dict, get_args
@@ -427,6 +428,30 @@ _SCOPED_NOTE = (
 )
 
 
+# A minimal valid config for the types an agent most often guesses wrong. An
+# insight is not a semantic-layer query and a chart takes a list of insights.
+WRITE_EXAMPLES = {
+    "insights": {
+        "name": "revenue_by_month",
+        "props": {
+            "type": "bar",
+            "x": "?{ date_trunc('month', ${ref(orders).order_date}) }",
+            "y": "?{ sum(${ref(orders).amount}) }",
+        },
+    },
+    "charts": {
+        "name": "revenue_by_month_chart",
+        "insights": ["${ref(revenue_by_month)}"],
+        "layout": {"title": {"text": "Revenue by month"}},
+    },
+}
+
+
+def _example_note(type_key):
+    example = json.dumps(WRITE_EXAMPLES[type_key])
+    return " A minimal valid config: " + example.replace("{", "{{").replace("}", "}}")
+
+
 def _generated_tools():
     tools = {}
     for type_key in TYPE_TO_MANAGER:
@@ -437,6 +462,8 @@ def _generated_tools():
                 description += _SCOPED_NOTE
             if verb == "write" and type_key == "relations":
                 description += _RELATION_NOTE
+            if verb in ("write", "validate") and type_key in WRITE_EXAMPLES:
+                description += _example_note(type_key)
             tools[name] = Tool(
                 name=name,
                 description=description.format(singular=singular, plural=type_key),
