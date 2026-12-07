@@ -367,9 +367,11 @@ function RunDetail({ run }) {
  * hand-rolled red — see `STATE_BADGE`'s docstring for why the other status
  * hues stay standard Tailwind.
  */
+const runFromUrl = () => new URLSearchParams(window.location.search).get('run');
+
 export default function RunsView() {
   const projectId = useStore(state => state.project?.id);
-  const [expandedId, setExpandedId] = useState(null);
+  const [expandedId, setExpandedId] = useState(runFromUrl);
 
   // D7: soft-refresh on backend `project_changed` events instead of a hard
   // page reload — see the module docstring above.
@@ -401,6 +403,14 @@ export default function RunsView() {
       runsQueryClient.setQueryData(['runs', projectId], fetched)
     );
   }, [projectId, runsQueryClient]);
+
+  const linkedRun = runFromUrl();
+  const linkedRunLoaded = Boolean(linkedRun) && runs.some(run => run.id === linkedRun);
+  useEffect(() => {
+    if (linkedRunLoaded) {
+      document.getElementById(`run-row-${linkedRun}`)?.scrollIntoView?.({ block: 'center' });
+    }
+  }, [linkedRun, linkedRunLoaded]);
 
   const viewRun = run => {
     setExpandedId(run.id);

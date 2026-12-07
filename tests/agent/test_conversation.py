@@ -316,8 +316,9 @@ class TestTheWorkReachesTheTranscript:
 
         answer = sessions.get(session.id).to_dict()["transcript"][-1]
         assert answer["role"] == "agent"
-        assert [a["tool"] for a in answer["actions"]] == ["write_markdown"]
+        assert [a["tool"] for a in answer["actions"]] == ["write_markdown", "build"]
         assert answer["actions"][0]["object"]["name"] == "from_the_turn"
+        assert answer["actions"][1]["object"]["type"] == "run"
 
     def test_the_turns_calls_are_marked_as_the_agents(self, integration_app, sessions):
         session = start(
@@ -325,8 +326,8 @@ class TestTheWorkReachesTheTranscript:
         )
         _settle(sessions, session.id)
 
-        [action] = sessions.get(session.id).to_dict()["transcript"][-1]["actions"]
-        assert (action["source"], action["session_id"]) == ("agent", session.id)
+        actions = sessions.get(session.id).to_dict()["transcript"][-1]["actions"]
+        assert {(a["source"], a["session_id"]) for a in actions} == {("agent", session.id)}
 
     def test_an_mcp_call_made_during_the_turn_is_not_the_turns(self, integration_app, sessions):
         """An external client can be working through the same serve while a turn
@@ -351,7 +352,7 @@ class TestTheWorkReachesTheTranscript:
         _settle(sessions, session.id)
 
         answer = sessions.get(session.id).to_dict()["transcript"][-1]
-        assert [a["object"]["name"] for a in answer["actions"]] == ["from_the_turn"]
+        assert [a["object"]["name"] for a in _tool_calls(answer)] == ["from_the_turn"]
 
     def test_a_second_turn_does_not_re_report_the_firsts_work(self, integration_app, sessions):
         """The log is process-wide and not cleared between turns, so a slice
@@ -372,7 +373,11 @@ class TestTheWorkReachesTheTranscript:
         _settle(sessions, session.id)
 
         agent_turns = [e for e in sessions.get(session.id).transcript if e["role"] == "agent"]
-        assert [len(t["actions"]) for t in agent_turns] == [1, 0]
+        assert [len(_tool_calls(t)) for t in agent_turns] == [1, 0]
+
+
+def _tool_calls(turn):
+    return [a for a in turn["actions"] if a["tool"] != "build"]
 
 
 class TestTheSpendLimitReachesTheUser:

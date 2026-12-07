@@ -155,6 +155,23 @@ def _build_check(app):
     return runs.build(app, timeout=timeout)
 
 
+def _record_build(result):
+    """Log the run a turn's build started, so the turn can show it."""
+    from visivo.agent.actions import log as action_log
+    from visivo.agent.resilience import BUILD_TOOL
+
+    run_id = (result or {}).get("run_id")
+    if not run_id:
+        return
+    failed = result.get("settled", True) and not result.get("ok")
+    action_log().record(
+        BUILD_TOOL,
+        obj={"type": "run", "name": str(run_id), "state": result.get("state")},
+        outcome="error" if failed else "ok",
+        error=_failure_text(result) if failed else None,
+    )
+
+
 def _built_before_reply(app, turn, build_check):
     """An output validator: a reply after a write waits for its build."""
 
@@ -166,6 +183,7 @@ def _built_before_reply(app, turn, build_check):
             result = (build_check or _build_check)(app)
         except Exception as error:
             return output + BUILD_NOT_CHECKED.format(reason=error)
+        _record_build(result)
         if result is None or result.get("ok"):
             return output
         settled = result.get("settled", True)

@@ -129,6 +129,9 @@ def _requests_in(messages):
 PROGRESS_INTERVAL_SECONDS = 0.5
 
 
+BUILD_TOOL = "build"
+
+
 def timeline(messages, actions, carried=()):
     """What the turn has said and done, interleaved, in the order it happened.
 
@@ -139,6 +142,8 @@ def timeline(messages, actions, carried=()):
     """
     from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 
+    builds = [action for action in actions if action.get("tool") == BUILD_TOOL]
+    actions = [action for action in actions if action.get("tool") != BUILD_TOOL]
     items = []
     taken = 0
     before = {id(message) for message in carried}
@@ -154,6 +159,9 @@ def timeline(messages, actions, carried=()):
     # A call is recorded before its handler runs, so the log can lead the messages.
     for action in actions[taken:]:
         items.append({"kind": "action", "action": action})
+    for build in builds:
+        run = build.get("object") or {}
+        items.append({"kind": "run", "run": {"id": run.get("name"), "state": run.get("state")}})
     return items
 
 

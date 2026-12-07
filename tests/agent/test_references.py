@@ -154,8 +154,9 @@ class TestASettledTurn:
         turn = sessions.get(session.id).to_dict()["transcript"][-1]
 
         assert turn["text"] == "Done.\n\n[Notes](visivo:markdown/notes)\n\nNot this."
-        assert [item["kind"] for item in turn["items"]] == ["text", "action", "text"]
-        assert turn["items"][-1]["text"] == turn["text"]
+        said = [item for item in turn["items"] if item["kind"] != "run"]
+        assert [item["kind"] for item in said] == ["text", "action", "text"]
+        assert said[-1]["text"] == turn["text"]
         assert turn["refs"] == [{"type": "markdown", "name": "notes", "block": True}]
 
 
