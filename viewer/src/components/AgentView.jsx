@@ -8,6 +8,7 @@ import { AGENT_ACTIONS } from '../events/topics';
 import AgentToolCalls from './AgentToolCalls';
 import AgentOwnClient from './AgentOwnClient';
 import { useViewerNavigate } from '../hooks/useViewerNavigate';
+import { useConversationRoute } from './agent/useConversationRoute';
 import {
   FIRST_SESSION_PARAM,
   firstSessionPending,
@@ -79,6 +80,8 @@ function FirstSession({ source }) {
   );
 }
 
+const CONVERSATIONS_PAGE = { label: 'Conversations', path: '/agent' };
+
 const AgentView = () => {
   const [searchParams] = useSearchParams();
   const firstSource = searchParams.get(FIRST_SESSION_PARAM);
@@ -89,6 +92,7 @@ const AgentView = () => {
   );
 
   const projectId = useStore(state => state.project?.id);
+  const { ready, onConversationStarted } = useConversationRoute();
   const topic = useMemo(() => AGENT_ACTIONS(fetchAgentActions, projectId), [projectId]);
   const [actions, setActions] = useState(null);
   const [error, setError] = useState(null);
@@ -135,7 +139,13 @@ const AgentView = () => {
       )}
       {firstSource && <FirstSession source={firstSource} />}
       {external.length > 0 && <ExternalCalls actions={external} />}
-      <AgentPrompt autoSend={autoSend} onAutoSent={markFirstSessionStarted} />
+      <AgentPrompt
+        autoSend={autoSend}
+        onAutoSent={markFirstSessionStarted}
+        ready={ready}
+        startedOn={CONVERSATIONS_PAGE}
+        onConversationStarted={onConversationStarted}
+      />
       {canDeliver(topic) && <AgentOwnClient />}
     </div>
   );
