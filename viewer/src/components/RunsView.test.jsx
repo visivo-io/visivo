@@ -628,12 +628,13 @@ describe('RunsView opens the run named in the URL', () => {
 
   test('?run=<id> opens that row', () => {
     window.history.replaceState(null, '', '/runs?run=r2');
-    mockQueries({ runs: [run({ id: 'r1' }), run({ id: 'r2' })] });
+    mockQueries({
+      runs: [run({ id: 'r1', dag_filter: '+first+' }), run({ id: 'r2', dag_filter: '+second+' })],
+    });
 
     render(<RunsView />);
 
-    const open = screen.getByRole('button', { expanded: true });
-    expect(open.closest('[id^="run-row-"]')).toHaveAttribute('id', 'run-row-r2');
+    expect(screen.getByRole('button', { expanded: true })).toHaveTextContent('+second+');
   });
 
   test('without ?run= no row is open', () => {
