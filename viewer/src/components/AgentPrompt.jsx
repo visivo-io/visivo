@@ -5,6 +5,7 @@ import { cancelAgentSession, startAgentSession } from '../api/agent';
 import { isActiveAgentSession } from '../stores/agentStore';
 import AgentToolCalls, { ActionRow } from './AgentToolCalls';
 import AgentReply from './AgentReply';
+import AgentObjectLink from './AgentObjectLink';
 import { subscribe } from '../events/eventSource';
 import { AGENT_ACTIVITY } from '../events/topics';
 import AgentAuthorize from './AgentAuthorize';
@@ -343,6 +344,8 @@ function group(items) {
     const last = groups[groups.length - 1];
     if (item.kind === 'text') {
       groups.push({ kind: 'text', text: item.text });
+    } else if (item.kind === 'run') {
+      groups.push({ kind: 'run', run: item.run });
     } else if (last?.kind === 'actions') {
       last.actions.push(item.action);
     } else {
@@ -386,8 +389,24 @@ function ToolGroup({ actions, startOpen }) {
   );
 }
 
-/** A turn as it happens: what it said and the calls it made, in order. */
-export function AgentTimeline({ items }) {
+const RUN_STATE_TEXT = {
+  succeeded: 'Run passed',
+  failed: 'Run failed',
+  cancelled: 'Run cancelled',
+};
+
+/** The run a turn started, and how it ended when the turn did. */
+function TimelineRun({ run }) {
+  return (
+    <div className="my-1 flex items-center gap-2 text-xs text-gray-500" data-testid="agent-timeline-run">
+      <AgentObjectLink object={{ type: 'run', name: run.id }} />
+      <span>{RUN_STATE_TEXT[run.state] || 'Run started'}</span>
+    </div>
+  );
+}
+
+/** What a turn said and the calls it made, in order. `live` while it is running. */
+export function AgentTimeline({ items, live = true }) {
   const groups = group(items);
   return (
     <div className="space-y-1" data-testid="agent-timeline">
@@ -401,11 +420,13 @@ export function AgentTimeline({ items }) {
             text={entry.text}
             data-testid="agent-timeline-text"
           />
+        ) : entry.kind === 'run' ? (
+          <TimelineRun key={`run-${index}`} run={entry.run} />
         ) : (
           <ToolGroup
             key={`actions-${index}`}
             actions={entry.actions}
-            startOpen={index === groups.length - 1}
+            startOpen={live && index === groups.length - 1}
           />
         )
       )}
@@ -433,8 +454,8 @@ export function Transcript({ entries, running }) {
           {/* Above the answer, so a turn reads as ask -> work -> result. An
               answer with no visible work is what made the agent look like it
               had done nothing. */}
-          {entry.pending && entry.items?.length ? (
-            <AgentTimeline items={entry.items} />
+          {entry.role === 'agent' && entry.items?.length ? (
+            <AgentTimeline items={entry.items} live={Boolean(entry.pending)} />
           ) : (
             <>
               <AgentToolCalls actions={entry.actions} />
