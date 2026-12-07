@@ -135,6 +135,19 @@ describe('startAgentSession', () => {
   });
 });
 
+describe('startAgentSession when busy', () => {
+  it('returns the running conversation and the message', async () => {
+    apiFetch.mockResolvedValue({
+      status: 409,
+      json: async () => ({ action: 'agent_in_progress', error: 'Busy.', session: { id: 's2' } }),
+    });
+
+    expect(await startAgentSession({ prompt: 'hi' })).toEqual({
+      busy: { session: { id: 's2' }, message: 'Busy.' },
+    });
+  });
+});
+
 describe('renameAgentSession', () => {
   it('patches the title and returns the conversation', async () => {
     apiFetch.mockResolvedValue({ status: 200, json: async () => ({ id: 's1', title: 'New' }) });
