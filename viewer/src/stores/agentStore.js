@@ -129,11 +129,19 @@ const createAgentSlice = (set, get) => ({
 
   agentStopWatching: () => stopTimer(),
 
-  /** Keep the list's row for `session` in step, adding it if it is new. */
+  /**
+   * Keep the list's row for `session` in step. A new conversation, or one with
+   * new activity, moves to the top; opening one leaves it where it is.
+   */
   agentRemember: session => {
     const row = summary(session);
-    const rest = get().agentConversations.filter(c => c.id !== session.id);
-    set({ agentConversations: [row, ...rest] });
+    const conversations = get().agentConversations;
+    const known = conversations.find(c => c.id === session.id);
+    if (known && known.updated_at === row.updated_at) {
+      set({ agentConversations: conversations.map(c => (c.id === row.id ? row : c)) });
+      return;
+    }
+    set({ agentConversations: [row, ...conversations.filter(c => c.id !== session.id)] });
   },
 
   agentForget: sessionId => {
