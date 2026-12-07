@@ -21,7 +21,7 @@ const AgentObjectLink = ({ object, label }) => {
       data-testid={`agent-action-object-${object.name}`}
       title={`${object.type} ${object.name}`}
     >
-      {Icon && <Icon className="shrink-0" size={12} />}
+      {Icon && <Icon className="shrink-0" sx={{ fontSize: 14 }} />}
       {label || (object.type === 'run' ? 'run' : object.name)}
     </Link>
   );
