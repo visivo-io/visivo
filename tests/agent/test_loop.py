@@ -244,9 +244,9 @@ class TestTheBudgetFitsAnExploration:
         mid-dashboard (VIS-1418)."""
         from visivo.agent.loop import MAX_MODEL_REQUESTS, MAX_TOOL_CALLS
 
-        assert (MAX_MODEL_REQUESTS, MAX_TOOL_CALLS) == (80, 200)
+        assert (MAX_MODEL_REQUESTS, MAX_TOOL_CALLS) == (40, 100)
         limits = usage_limits()
-        assert (limits.request_limit, limits.tool_calls_limit) == (80, 200)
+        assert (limits.request_limit, limits.tool_calls_limit) == (40, 100)
 
 
 class TestARefusalIsAConversation:

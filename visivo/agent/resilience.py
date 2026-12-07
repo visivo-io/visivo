@@ -1,6 +1,6 @@
 """Surviving a bad turn.
 
-A turn is 80 model requests and up to 200 tool calls. The failure mode this
+A turn is 40 model requests and up to 100 tool calls. The failure mode this
 module exists for is the arithmetic of that: a single transient refusal on
 request 30 used to end the turn, and because a failed turn was never
 remembered, the 29 requests before it were discarded with it. The user saw a
@@ -51,11 +51,11 @@ BACKOFF_SECONDS = (2, 6, 15)
 RETRYABLE_STATUSES = frozenset({408, 409, 425, 429, 500, 502, 503, 504, 529})
 
 # What one turn may spend, on a BYO key or on Visivo's credit. Sized for
-# "explore a source and build a dashboard", with room for the retries a first try needs. Here rather than in
+# "explore a source and build a dashboard" (~35 calls). Here rather than in
 # `loop` because `explain` quotes the figures, and a message naming a different
 # number from the one being enforced is worse than one naming none.
-MAX_MODEL_REQUESTS = 80
-MAX_TOOL_CALLS = 200
+MAX_MODEL_REQUESTS = 40
+MAX_TOOL_CALLS = 100
 
 
 MALFORMED_CALL = "Malformed function call"
@@ -209,7 +209,7 @@ async def run_turn(
     through on the first encounter.
 
     ``max_requests`` is a budget for the whole TURN, not per attempt. A
-    resumption that reset it would multiply the cap by the number of attempts at
+    resumption that reset it would turn a cap of 40 into a cap of 160 at
     exactly the moment things are going wrong.
     """
     sleep = sleep or asyncio.sleep
@@ -273,7 +273,7 @@ def explain(error):
 
     Covers the failures whose own message is addressed to a library author
     rather than to a user. pydantic-ai's limit error, for instance, reads
-    "The next request would exceed the request_limit of 80. Consider raising
+    "The next request would exceed the request_limit of 40. Consider raising
     the limit, or see the docs on usage limits" and links to pydantic.dev —
     accurate, and advice nobody using `visivo serve` can take.
 
