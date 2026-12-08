@@ -1,4 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { PiArrowLeft } from 'react-icons/pi';
+import { useSearchParams } from 'react-router-dom';
 import useStore from '../stores/store';
 import AgentPrompt from './AgentPrompt';
 import { fetchAgentActions } from '../api/agent';
@@ -6,6 +8,16 @@ import { subscribe, canDeliver } from '../events/eventSource';
 import { AGENT_ACTIONS } from '../events/topics';
 import AgentToolCalls from './AgentToolCalls';
 import AgentOwnClient from './AgentOwnClient';
+import { useViewerNavigate } from '../hooks/useViewerNavigate';
+import { useConversationRoute } from './agent/useConversationRoute';
+import ConversationList from './agent/ConversationList';
+import { useContainerWidth } from './agent/useContainerWidth';
+import {
+  FIRST_SESSION_PARAM,
+  firstSessionPending,
+  firstSessionPrompt,
+  markFirstSessionStarted,
+} from './onboarding/firstSession';
 
 /**
  * The Agent tab: any calls an external MCP client made, then the conversation
@@ -39,8 +51,90 @@ function ExternalCalls({ actions }) {
   );
 }
 
-const AgentView = () => {
+function FirstSession({ source }) {
+  const navigate = useViewerNavigate();
+  return (
+    <section
+      aria-labelledby="agent-first-session-heading"
+      className="bg-white border border-gray-200 rounded-lg p-4 mb-4"
+      data-testid="agent-first-session"
+    >
+      <h2 id="agent-first-session-heading" className="text-base font-semibold text-gray-900">
+        Your first session
+      </h2>
+      <p className="mt-1 text-sm text-gray-600">
+        The agent checks <strong>{source}</strong>, shares a few findings, and asks what you want to
+        know. Then it builds your first dashboard as a draft. Nothing is committed until you commit
+        it.
+      </p>
+      <p className="mt-2 text-xs text-gray-500">
+        This uses AI credits. Without credits or your own API key, the session waits until you add
+        them.
+      </p>
+      <button
+        type="button"
+        onClick={() => navigate('/workspace/exploration')}
+        className="mt-2 text-sm font-medium text-primary hover:underline"
+        data-testid="agent-first-session-stop"
+      >
+        Stop and do it myself
+      </button>
+    </section>
+  );
+}
+
+const CONVERSATIONS_PAGE = { label: 'Conversations', path: '/agent' };
+// Below this the list and the conversation take turns: a phone, or the agent
+// column at the side of the app.
+export const NARROW_WIDTH = 720;
+
+/**
+ * The Conversations page: the person's conversations on this project beside
+ * the open one. The layout follows the page's own width, not the window's, so
+ * the same component fits the agent column.
+ */
+const AgentView = ({ layout } = {}) => {
+  const [searchParams] = useSearchParams();
+  const firstSource = searchParams.get(FIRST_SESSION_PARAM);
+  // Read once: after the first message goes, a reload resumes the session
+  // instead of sending it again.
+  const [autoSend] = useState(() =>
+    firstSessionPending(firstSource) ? firstSessionPrompt(firstSource) : null
+  );
+
   const projectId = useStore(state => state.project?.id);
+  const { conversationId, ready, openConversation, startNew, onConversationStarted } =
+    useConversationRoute();
+  const conversations = useStore(state => state.agentConversations);
+  const listState = useStore(state => state.agentListState);
+  const nextCursor = useStore(state => state.agentNextCursor);
+  const openSession = useStore(state => state.agentSession);
+  const agentLoadConversations = useStore(state => state.agentLoadConversations);
+  const agentLoadMore = useStore(state => state.agentLoadMore);
+  const agentRename = useStore(state => state.agentRename);
+  const agentDelete = useStore(state => state.agentDelete);
+  const [listError, setListError] = useState(null);
+
+  const page = useRef(null);
+  const width = useContainerWidth(page);
+  const narrow = layout ? layout === 'narrow' : width < NARROW_WIDTH;
+  const [showList, setShowList] = useState(false);
+  useEffect(() => setShowList(false), [conversationId]);
+
+  const act = async work => {
+    setListError(null);
+    try {
+      await work();
+    } catch (failure) {
+      setListError(failure.message);
+    }
+  };
+  const onDelete = id =>
+    act(async () => {
+      await agentDelete(id, projectId);
+      if (id === conversationId) startNew();
+    });
+  const onRename = (id, title) => act(() => agentRename(id, title, projectId));
   const topic = useMemo(() => AGENT_ACTIONS(fetchAgentActions, projectId), [projectId]);
   const [actions, setActions] = useState(null);
   const [error, setError] = useState(null);
@@ -77,17 +171,80 @@ const AgentView = () => {
   // The log is newest first; a group of calls reads in the order they happened.
   const external = (actions || []).filter(action => action.source === 'mcp').reverse();
 
-  return (
-    <div className="min-h-full bg-gray-50 p-6">
-      <h1 className="sr-only">Agent</h1>
+  const list = (
+    <ConversationList
+      conversations={conversations}
+      openId={openSession?.id}
+      listState={listState}
+      hasMore={Boolean(nextCursor)}
+      onSearch={query => agentLoadConversations({ projectId, query })}
+      onLoadMore={() => act(() => agentLoadMore({ projectId }))}
+      onOpen={openConversation}
+      onNew={startNew}
+      onRename={onRename}
+      onDelete={onDelete}
+    />
+  );
+
+  const conversation = (
+    <div className="min-h-full p-6">
+      <div className="mb-4 flex items-center gap-2">
+        {narrow && (
+          <button
+            type="button"
+            onClick={() => setShowList(true)}
+            aria-label="Conversations"
+            className="rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-800"
+            data-testid="conversations-back"
+          >
+            <PiArrowLeft size={16} />
+          </button>
+        )}
+        <h2 className="truncate text-base font-semibold text-gray-900" data-testid="conversation-title">
+          {openSession?.title || openSession?.prompt || 'New conversation'}
+        </h2>
+      </div>
       {error && (
         <p className="mb-4 text-sm text-highlight-700" data-testid="agent-view-error">
           {error}
         </p>
       )}
+      {listError && (
+        <p className="mb-4 text-sm text-highlight-700" data-testid="conversations-action-error">
+          {listError}
+        </p>
+      )}
+      {firstSource && <FirstSession source={firstSource} />}
       {external.length > 0 && <ExternalCalls actions={external} />}
-      <AgentPrompt />
+      <AgentPrompt
+        autoSend={autoSend}
+        onAutoSent={markFirstSessionStarted}
+        ready={ready}
+        startedOn={CONVERSATIONS_PAGE}
+        onConversationStarted={onConversationStarted}
+        onStartNew={startNew}
+        onOpenConversation={openConversation}
+      />
       {canDeliver(topic) && <AgentOwnClient />}
+    </div>
+  );
+
+  return (
+    <div
+      ref={page}
+      className="flex min-h-[calc(100vh-3.5rem)] bg-gray-50"
+      data-testid="conversations-page"
+      data-layout={narrow ? 'narrow' : 'wide'}
+    >
+      <h1 className="sr-only">Agent</h1>
+      {narrow ? (
+        <div className="min-w-0 flex-1 overflow-y-auto">{showList ? list : conversation}</div>
+      ) : (
+        <>
+          <div className="w-72 shrink-0 border-r border-gray-200">{list}</div>
+          <div className="min-w-0 flex-1 overflow-y-auto">{conversation}</div>
+        </>
+      )}
     </div>
   );
 };

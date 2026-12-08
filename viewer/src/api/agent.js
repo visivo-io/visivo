@@ -41,7 +41,13 @@ export const listAgentSessions = async ({ projectId } = {}) => {
  * same draft tier would interleave), and 400 `configure_agent` when no API key
  * is set, which is the first-run case and carries its own instructions.
  */
-export const startAgentSession = async ({ projectId, prompt, model, sessionId } = {}) => {
+export const startAgentSession = async ({
+  projectId,
+  prompt,
+  model,
+  sessionId,
+  startedOn,
+} = {}) => {
   const response = await apiFetch(getUrl('agentSessions', { projectId }), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -50,11 +56,15 @@ export const startAgentSession = async ({ projectId, prompt, model, sessionId } 
       ...(model ? { model } : {}),
       // Continues the conversation. Absent starts a new one.
       ...(sessionId ? { session_id: sessionId } : {}),
+      ...(!sessionId && startedOn ? { started_on: startedOn } : {}),
     }),
   });
   const body = await response.json().catch(() => ({}));
   if (response.status === 201) return { session: body };
-  if (response.status === 409) return { busy: body.session };
+  // `session` is null when the running turn is someone else's.
+  if (response.status === 409) {
+    return { busy: { session: body.session || null, message: body.error } };
+  }
   if (response.status === 400 && body.action === 'configure_agent') {
     return { unconfigured: body.error };
   }
@@ -77,6 +87,24 @@ export const startAgentSession = async ({ projectId, prompt, model, sessionId } 
   throw new Error(body.error || 'Failed to start the agent');
 };
 
+/**
+ * One page of the person's conversations, most recently active first.
+ * `query` matches titles and the person's own messages; `cursor` is the
+ * `nextCursor` of the page before.
+ */
+export const listAgentSessionsPage = async ({ projectId, query, cursor, limit } = {}) => {
+  const params = new URLSearchParams();
+  if (query) params.set('q', query);
+  if (cursor) params.set('cursor', cursor);
+  if (limit) params.set('limit', String(limit));
+  const base = getUrl('agentSessions', { projectId });
+  const url = params.toString() ? `${base}?${params}` : base;
+  const response = await apiFetch(url);
+  if (response.status !== 200) throw new Error('Failed to list conversations');
+  const body = await response.json();
+  return { sessions: body.sessions || [], nextCursor: body.next_cursor || null };
+};
+
 export const fetchAgentSession = async (sessionId, projectId) => {
   const response = await apiFetch(getUrl('agentSession', { projectId, sessionId }));
   if (response.status === 200) return await response.json();
@@ -91,4 +119,23 @@ export const cancelAgentSession = async (sessionId, projectId) => {
   });
   if (response.status === 200) return await response.json();
   throw new Error('Failed to stop the agent');
+};
+
+export const renameAgentSession = async (sessionId, title, projectId) => {
+  const response = await apiFetch(getUrl('agentSession', { projectId, sessionId }), {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title }),
+  });
+  const body = await response.json().catch(() => ({}));
+  if (response.status === 200) return body;
+  throw new Error(body.error || 'Failed to rename the conversation');
+};
+
+export const deleteAgentSession = async (sessionId, projectId) => {
+  const response = await apiFetch(getUrl('agentSession', { projectId, sessionId }), {
+    method: 'DELETE',
+  });
+  if (response.status === 204 || response.status === 404) return;
+  throw new Error('Failed to delete the conversation');
 };

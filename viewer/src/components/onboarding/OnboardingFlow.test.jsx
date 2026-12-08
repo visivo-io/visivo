@@ -3,11 +3,13 @@ import { render, screen, fireEvent, within, waitFor } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom';
 
 import OnboardingFlow, { sampleDestination } from './OnboardingFlow';
+import Start from './screens/Start';
 import useStore from '../../stores/store';
 import { clearOnboardingState, readOnboardingState, writeOnboardingState } from './onboardingState';
 import { clearEventBuffer, getEventBuffer } from './telemetry';
 import { listProjectFiles, uploadProjectFile } from '../../api/projectFiles';
 import { testSourceConnection } from '../../api/sources';
+import { fetchRuns } from '../../api/runs';
 
 const CSV_FORMAT = {
   format: 'csv',
@@ -27,6 +29,7 @@ let storeState;
 jest.mock('../../stores/store');
 jest.mock('../../api/projectFiles');
 jest.mock('../../api/sources');
+jest.mock('../../api/runs');
 jest.mock('../views/common/SourceEditForm', () => ({ onSave }) => {
   const [error, setError] = require('react').useState(null);
   return (
@@ -79,7 +82,16 @@ beforeEach(() => {
   listProjectFiles.mockResolvedValue({ files: [], formats: [CSV_FORMAT], max_bytes: 104857600 });
   uploadProjectFile.mockResolvedValue(VERSION);
   testSourceConnection.mockResolvedValue({ source: 'sales_q3_2', status: 'connected' });
+  fetchRuns.mockReset();
+  fetchRuns.mockRejectedValue(new Error('no runs here'));
 });
+
+const runsAfterSave = (...states) => {
+  fetchRuns.mockResolvedValueOnce([{ id: 'old', state: 'succeeded' }]);
+  states.forEach(run =>
+    fetchRuns.mockResolvedValueOnce([{ id: 'new', ...run }, { id: 'old', state: 'succeeded' }])
+  );
+};
 
 afterEach(() => {
   delete global.fetch;
@@ -88,10 +100,10 @@ afterEach(() => {
 
 const ROUTER_FUTURE = { v7_startTransition: true, v7_relativeSplatPath: true };
 
-const renderFlow = () =>
+const renderFlow = props =>
   render(
     <MemoryRouter future={ROUTER_FUTURE}>
-      <OnboardingFlow />
+      <OnboardingFlow {...props} />
     </MemoryRouter>
   );
 
@@ -162,6 +174,99 @@ describe('OnboardingFlow', () => {
     expect(screen.getByTestId('onb-sample-ev-sales')).toBeInTheDocument();
   });
 
+  describe('a host that limits the paths', () => {
+    const CONNECT_ONLY = { example: false, upload: false, connect: true };
+
+    test('shows only the paths it can back', () => {
+      renderFlow({ paths: CONNECT_ONLY, tour: false, startEmpty: false });
+      expect(screen.queryByTestId('onb-path-example')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Try an example/)).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('onb-path-data'));
+      expect(screen.queryByTestId('onb-data-upload')).not.toBeInTheDocument();
+      expect(screen.getByTestId('onb-data-connect')).toBeInTheDocument();
+      expect(screen.queryByTestId('onb-start-tour')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('onb-start-empty')).not.toBeInTheDocument();
+    });
+
+    test('a host can add its own link under the paths', () => {
+      render(
+        <MemoryRouter future={ROUTER_FUTURE}>
+          <Start paths={CONNECT_ONLY} fire={() => {}} footer={<a href="/cli">Use the CLI</a>} />
+        </MemoryRouter>
+      );
+      expect(screen.getByRole('link', { name: 'Use the CLI' })).toBeInTheDocument();
+    });
+
+    test('a host that loads examples itself gets the pick, not the local import', async () => {
+      const loadSample = jest.fn(() => new Promise(() => {}));
+      renderFlow({ loadSample });
+      pickSample('ev-sales');
+      await waitFor(() =>
+        expect(loadSample).toHaveBeenCalledWith(expect.objectContaining({ name: 'ev-sales' }))
+      );
+      expect(global.fetch).not.toHaveBeenCalledWith('/api/project/load_example/', expect.anything());
+    });
+
+    test("a host's example error shows, and the examples can be picked again", async () => {
+      const loadSample = jest.fn().mockRejectedValue(new Error('Sample data has no URL.'));
+      renderFlow({ loadSample });
+      pickSample('ev-sales');
+      expect(await screen.findByText('Sample data has no URL.')).toBeInTheDocument();
+      expect(screen.getByTestId('onb-sample-ev-sales')).not.toBeDisabled();
+    });
+
+    test('openUpload opens the upload step straight away', async () => {
+      renderFlow({ openUpload: true });
+      expect(screen.getByRole('heading', { name: 'Upload a data file' })).toBeInTheDocument();
+      expect(await screen.findByText('CSV files up to 100 MB')).toBeInTheDocument();
+    });
+
+    test('the start screen animates in on its own', () => {
+      renderFlow();
+      expect(screen.getByTestId('onb-start')).toHaveClass('onb-screen-enter');
+    });
+
+    test('a host that already showed the start screen gets it without a second fade', async () => {
+      renderFlow({ openUpload: true });
+      expect(screen.getByTestId('onb-start')).not.toHaveClass('onb-screen-enter');
+      expect(await screen.findByText('CSV files up to 100 MB')).toBeInTheDocument();
+    });
+
+    test('a host that handles the upload click is asked before any file call', () => {
+      const onUploadClick = jest.fn();
+      render(
+        <MemoryRouter future={ROUTER_FUTURE}>
+          <Start fire={() => {}} onUploadClick={onUploadClick} />
+        </MemoryRouter>
+      );
+      fireEvent.click(screen.getByText('Add your data'));
+      fireEvent.click(screen.getByTestId('onb-data-upload'));
+      expect(onUploadClick).toHaveBeenCalledTimes(1);
+      expect(listProjectFiles).not.toHaveBeenCalled();
+      expect(screen.queryByRole('heading', { name: 'Upload a data file' })).not.toBeInTheDocument();
+    });
+
+    test('openConnect opens the source form straight away', () => {
+      renderFlow({ paths: CONNECT_ONLY, openConnect: true });
+      expect(screen.getByTestId('onb-source-modal')).toBeInTheDocument();
+    });
+
+    test('in cloud the form says credentials become account secrets', () => {
+      storeState.capabilities = { secrets_required: true };
+      renderFlow({ openConnect: true });
+      expect(screen.getByTestId('onb-source-modal')).toHaveTextContent('account secrets');
+      expect(screen.getByTestId('onb-source-modal')).not.toHaveTextContent('.env');
+    });
+
+    test('in cloud a saved source does not re-read the project from the local route', async () => {
+      storeState.capabilities = { secrets_required: true };
+      renderFlow({ openConnect: true });
+      fireEvent.click(screen.getByText('mock-connect'));
+      await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+      expect(storeState.fetchProject).not.toHaveBeenCalled();
+    });
+  });
+
   describe('upload a data file', () => {
     test('Your data offers an upload, and Back returns to the two choices', async () => {
       renderFlow();
@@ -174,22 +279,31 @@ describe('OnboardingFlow', () => {
       expect(screen.getByTestId('onb-data-connect')).toBeInTheDocument();
     });
 
-    test('a dropped file becomes a draft source and opens the explorer on it', async () => {
+    test('a dropped file becomes a draft source and opens the first session on it', async () => {
       renderFlow();
       openUpload();
       await screen.findByText('CSV files up to 100 MB');
       dropFile(salesFile());
 
       await waitFor(() =>
-        expect(mockNavigate).toHaveBeenCalledWith('/workspace/exploration', { replace: true })
+        expect(mockNavigate).toHaveBeenCalledWith('/agent?first_session=sales_q3_2', {
+          replace: true,
+        })
       );
       expect(uploadProjectFile).toHaveBeenCalledWith(
         expect.objectContaining({ name: 'Sales Q3.csv' }),
         expect.objectContaining({ projectId: null })
       );
-      const config = { name: 'sales_q3_2', type: 'csv', file: 'files/Sales_Q3.csv' };
+      const config = {
+        name: 'sales_q3_2',
+        type: 'csv',
+        file: 'files/Sales_Q3.csv',
+        normalize_names: true,
+      };
       expect(testSourceConnection).toHaveBeenCalledWith(config);
-      expect(storeState.saveSource).toHaveBeenCalledWith('sales_q3_2', config);
+      expect(storeState.saveSource).toHaveBeenCalledWith('sales_q3_2', config, {
+        runAlways: true,
+      });
       expect(readOnboardingState()).toMatchObject({ path: 'data', source_connected: true });
       const succeeded = getEventBuffer().find(e => e.event === 'onboarding_data_connect_succeeded');
       expect(succeeded.props).toMatchObject({ source_type: 'csv' });
@@ -203,7 +317,62 @@ describe('OnboardingFlow', () => {
       dropFile(salesFile());
 
       expect(await screen.findByText('Saved as files/Sales_Q3.csv')).toBeInTheDocument();
-      expect(screen.getByText('Creating a source you can query')).toBeInTheDocument();
+      expect(screen.getByTestId('onb-setup-uploading')).toHaveAttribute('data-state', 'is-done');
+      expect(screen.getByTestId('onb-setup-checking')).toHaveAttribute('data-state', 'is-active');
+      // eslint-disable-next-line testing-library/no-node-access
+      expect(screen.getByTestId('onb-setup-checking').querySelector('.onb-spin')).not.toBeNull();
+      // eslint-disable-next-line testing-library/no-node-access, testing-library/prefer-presence-queries
+      expect(screen.getByTestId('onb-setup-uploading').querySelector('.onb-spin')).toBeNull();
+      expect(screen.getByTestId('onb-setup-creating')).toHaveTextContent('Creating the source');
+      expect(screen.getByTestId('onb-setup-running')).toHaveTextContent('Running the source job');
+    });
+
+    test('waits for the source job before opening the first session', async () => {
+      runsAfterSave({ state: 'running' });
+      fetchRuns.mockReturnValueOnce(new Promise(() => {}));
+      renderFlow();
+      openUpload();
+      await screen.findByText('CSV files up to 100 MB');
+      dropFile(salesFile());
+
+      await waitFor(() =>
+        expect(screen.getByTestId('onb-setup-running')).toHaveAttribute('data-state', 'is-active')
+      );
+      expect(screen.getByTestId('onb-setup-creating')).toHaveAttribute('data-state', 'is-done');
+      expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    test('a finished source job opens the first session', async () => {
+      runsAfterSave({ state: 'succeeded' });
+      renderFlow();
+      openUpload();
+      await screen.findByText('CSV files up to 100 MB');
+      dropFile(salesFile());
+
+      await waitFor(() =>
+        expect(mockNavigate).toHaveBeenCalledWith('/agent?first_session=sales_q3_2', {
+          replace: true,
+        })
+      );
+    });
+
+    test('a failed source job shows why, and the user can go on anyway', async () => {
+      runsAfterSave({ state: 'failed', error_json: { message: 'file is empty' } });
+      renderFlow();
+      openUpload();
+      await screen.findByText('CSV files up to 100 MB');
+      dropFile(salesFile());
+
+      expect(await screen.findByTestId('onb-run-failed')).toHaveTextContent('file is empty');
+      expect(screen.getByTestId('onb-setup-running')).toHaveAttribute('data-state', 'is-failed');
+      expect(mockNavigate).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByTestId('onb-run-failed-continue'));
+      await waitFor(() =>
+        expect(mockNavigate).toHaveBeenCalledWith('/agent?first_session=sales_q3_2', {
+          replace: true,
+        })
+      );
     });
 
     test('a file of an unlisted type is refused before upload', async () => {
@@ -454,21 +623,54 @@ describe('OnboardingFlow', () => {
       expect(screen.getByTestId('onb-source-modal')).toBeInTheDocument();
     });
 
-    test('a connected source is saved as a draft and goes straight to the explorer', async () => {
+    test('a connected source is saved as a draft and goes straight to the first session', async () => {
       renderFlow();
       connectDatabase();
       fireEvent.click(screen.getByText('mock-connect'));
       await waitFor(() =>
-        expect(mockNavigate).toHaveBeenCalledWith('/workspace/exploration', { replace: true })
+        expect(mockNavigate).toHaveBeenCalledWith('/agent?first_session=demo', { replace: true })
       );
-      expect(storeState.saveSource).toHaveBeenCalledWith('demo', {
-        type: 'postgresql',
-        name: 'demo',
-      });
+      expect(readOnboardingState().first_session).toMatchObject({ source: 'demo' });
+      expect(readOnboardingState().first_session.started_at).toBeUndefined();
+      expect(storeState.saveSource).toHaveBeenCalledWith(
+        'demo',
+        { type: 'postgresql', name: 'demo' },
+        { runAlways: true }
+      );
       expect(global.fetch).not.toHaveBeenCalled();
       expect(readOnboardingState()).toMatchObject({ path: 'data', source_connected: true });
       expect(getEventBuffer().map(e => e.event)).toEqual(
         expect.arrayContaining(['onboarding_data_connect_succeeded', 'onboarding_completed'])
+      );
+    });
+
+    test('shows the source job running in place of the form', async () => {
+      runsAfterSave({ state: 'queued' });
+      fetchRuns.mockReturnValueOnce(new Promise(() => {}));
+      renderFlow();
+      connectDatabase();
+      fireEvent.click(screen.getByText('mock-connect'));
+
+      await waitFor(() =>
+        expect(screen.getByTestId('onb-setup-running')).toHaveAttribute('data-state', 'is-active')
+      );
+      expect(screen.getByTestId('onb-setup-creating')).toHaveAttribute('data-state', 'is-done');
+      expect(screen.getByTestId('source-edit-form')).not.toBeVisible();
+      expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    test('a failed source job keeps the modal open until the user goes on', async () => {
+      runsAfterSave({ state: 'failed', error_json: 'relation "orders" does not exist' });
+      renderFlow();
+      connectDatabase();
+      fireEvent.click(screen.getByText('mock-connect'));
+
+      expect(await screen.findByTestId('onb-run-failed')).toHaveTextContent(
+        'relation "orders" does not exist'
+      );
+      fireEvent.click(screen.getByTestId('onb-run-failed-continue'));
+      await waitFor(() =>
+        expect(mockNavigate).toHaveBeenCalledWith('/agent?first_session=demo', { replace: true })
       );
     });
 

@@ -180,6 +180,65 @@ def test_authorize_includes_machine_id_when_telemetry_enabled(monkeypatch):
     assert query.get("name") is not None
 
 
+def _authorize_query(monkeypatch, telemetry, source=None):
+    monkeypatch.setattr("visivo.commands.authorize.get_existing_token", lambda host=None: None)
+    monkeypatch.setattr("visivo.commands.authorize.is_telemetry_enabled", lambda: telemetry)
+    monkeypatch.setattr("visivo.commands.authorize.get_machine_id", lambda: "machine")
+    monkeypatch.setattr(token_received_event, "wait", lambda timeout=None: True)
+    if source is None:
+        monkeypatch.delenv("VISIVO_AUTHORIZE_SOURCE", raising=False)
+    else:
+        monkeypatch.setenv("VISIVO_AUTHORIZE_SOURCE", source)
+    captured = _capture_opened_url(monkeypatch)
+
+    result = CliRunner().invoke(authorize, ["--host", "http://localhost:3030"])
+
+    assert result.exit_code == 0
+    assert len(captured) == 1
+    return urllib.parse.parse_qs(urllib.parse.urlparse(captured[0]).query)
+
+
+def test_authorize_sends_the_source_from_the_environment(monkeypatch):
+    query = _authorize_query(monkeypatch, telemetry=True, source="plugin")
+
+    assert query.get("source") == ["plugin"]
+    assert "redirect_url" in query
+
+
+def test_authorize_sends_no_source_when_the_variable_is_unset(monkeypatch):
+    assert "source" not in _authorize_query(monkeypatch, telemetry=True)
+
+
+def test_authorize_sends_no_source_when_telemetry_is_off(monkeypatch):
+    assert "source" not in _authorize_query(monkeypatch, telemetry=False, source="plugin")
+
+
+@pytest.mark.parametrize(
+    "value", ["Plugin", "two words", "a&machine_id=x", "http://evil.example", "x" * 33, "-lead", ""]
+)
+def test_authorize_drops_a_source_that_is_not_a_short_label(monkeypatch, value):
+    assert "source" not in _authorize_query(monkeypatch, telemetry=True, source=value)
+
+
+def test_authorize_sends_the_source_when_the_machine_id_fails(monkeypatch):
+    def broken():
+        raise RuntimeError("no machine id")
+
+    monkeypatch.setenv("VISIVO_AUTHORIZE_SOURCE", "plugin")
+    monkeypatch.setattr("visivo.commands.authorize.get_existing_token", lambda host=None: None)
+    monkeypatch.setattr("visivo.commands.authorize.is_telemetry_enabled", lambda: True)
+    monkeypatch.setattr("visivo.commands.authorize.get_machine_id", broken)
+    monkeypatch.setattr(token_received_event, "wait", lambda timeout=None: True)
+    captured = _capture_opened_url(monkeypatch)
+
+    result = CliRunner().invoke(authorize, ["--host", "http://localhost:3030"])
+
+    assert result.exit_code == 0
+    query = urllib.parse.parse_qs(urllib.parse.urlparse(captured[0]).query)
+    assert query.get("source") == ["plugin"]
+    assert "machine_id" not in query
+
+
 def test_authorize_excludes_machine_id_when_telemetry_disabled(monkeypatch):
     """
     When telemetry is disabled (opt-out), the opened authorize URL must NOT carry
@@ -281,7 +340,7 @@ def test_authorize_with_ci_true_does_not_prompt(monkeypatch):
     assert Logger.instance().spinner is None
     assert result.exit_code == 1
     assert "http://localhost:3030/authorize-device?" in result.output
-    assert "No token received." in result.output
+    assert "No token received in" in result.output
 
 
 def test_authorize_existing_token_without_tty_keeps_token(monkeypatch):
@@ -343,3 +402,145 @@ def test_authorize_without_tty_prints_url_when_browser_fails(monkeypatch):
     assert result.exit_code == 0
     assert "couldn't automatically open" in result.output
     assert result.output.count("http://localhost:3030/authorize-device?") >= 2
+
+
+def _capture_wait(monkeypatch, result):
+    waits = []
+
+    def fake_wait(timeout=None):
+        waits.append(timeout)
+        return result
+
+    monkeypatch.setattr(token_received_event, "wait", fake_wait)
+    return waits
+
+
+def test_authorize_without_tty_waits_longer_by_default(monkeypatch):
+    from visivo.commands.authorize import NON_INTERACTIVE_WAIT_TIME
+
+    monkeypatch.setattr("visivo.commands.authorize.get_existing_token", lambda host=None: None)
+    waits = _capture_wait(monkeypatch, True)
+
+    result = CliRunner().invoke(authorize, ["--host", "http://localhost:3030"])
+
+    assert result.exit_code == 0
+    assert waits == [NON_INTERACTIVE_WAIT_TIME]
+    assert NON_INTERACTIVE_WAIT_TIME == 600
+    assert f"timeout: {NON_INTERACTIVE_WAIT_TIME}s" in result.output
+
+
+def test_authorize_in_a_terminal_keeps_the_short_wait(monkeypatch, interactive):
+    from visivo.commands.authorize import CALLBACK_RESPONSE_WAIT_TIME
+
+    monkeypatch.setattr("visivo.commands.authorize.get_existing_token", lambda host=None: None)
+    waits = _capture_wait(monkeypatch, True)
+
+    result = CliRunner().invoke(authorize, ["--host", "http://localhost:3030"])
+
+    assert result.exit_code == 0
+    assert waits == [CALLBACK_RESPONSE_WAIT_TIME]
+
+
+def test_authorize_timeout_option_overrides_the_default(monkeypatch):
+    monkeypatch.setattr("visivo.commands.authorize.get_existing_token", lambda host=None: None)
+    waits = _capture_wait(monkeypatch, True)
+
+    result = CliRunner().invoke(authorize, ["--host", "http://localhost:3030", "--timeout", "42"])
+
+    assert result.exit_code == 0
+    assert waits == [42]
+    assert "timeout: 42s" in result.output
+
+
+def test_authorize_timeout_option_rejects_zero(monkeypatch):
+    monkeypatch.setattr("visivo.commands.authorize.get_existing_token", lambda host=None: None)
+
+    result = CliRunner().invoke(authorize, ["--host", "http://localhost:3030", "--timeout", "0"])
+
+    assert result.exit_code == 2
+
+
+def test_authorize_without_tty_timeout_says_how_to_resume(monkeypatch):
+    monkeypatch.setattr("visivo.commands.authorize.get_existing_token", lambda host=None: None)
+    _capture_wait(monkeypatch, False)
+
+    result = CliRunner().invoke(authorize, ["--host", "http://localhost:3030", "--timeout", "5"])
+
+    assert result.exit_code == 1
+    assert "No token received in 5s." in result.output
+    assert "still works" in result.output
+    assert "click Authorize on that page" in result.output
+
+
+def test_authorize_interactive_cancel_says_how_to_resume(monkeypatch, interactive):
+    monkeypatch.setattr("visivo.commands.authorize.get_existing_token", lambda host=None: None)
+    _capture_wait(monkeypatch, False)
+
+    result = CliRunner().invoke(authorize, ["--host", "http://localhost:3030"], input="y\n")
+
+    assert result.exit_code == 0
+    assert "click Authorize on that page" in result.output
+
+
+def test_authorize_resume_uses_the_same_callback_address(monkeypatch):
+    from visivo.tokens.server import FLASK_PORT
+
+    monkeypatch.setattr("visivo.commands.authorize.get_existing_token", lambda host=None: None)
+    _capture_wait(monkeypatch, True)
+    opened = _capture_opened_url(monkeypatch)
+
+    CliRunner().invoke(authorize, ["--host", "http://localhost:3030"])
+    CliRunner().invoke(authorize, ["--host", "http://localhost:3030"])
+
+    redirects = [
+        urllib.parse.parse_qs(urllib.parse.urlparse(u).query)["redirect_url"] for u in opened
+    ]
+    assert redirects[0] == redirects[1] == [f"http://localhost:{FLASK_PORT}/authorize-device-token"]
+
+
+def test_authorize_interactive_continue_waits_without_a_limit(monkeypatch, interactive):
+    monkeypatch.setattr("visivo.commands.authorize.get_existing_token", lambda host=None: None)
+    waits = []
+
+    def fake_wait(timeout=None):
+        waits.append(timeout)
+        return timeout is None
+
+    monkeypatch.setattr(token_received_event, "wait", fake_wait)
+
+    result = CliRunner().invoke(authorize, ["--host", "http://localhost:3030"], input="n\n")
+
+    assert result.exit_code == 0
+    assert waits == [120, None]
+    assert "Continuing to wait for token" in result.output
+
+
+def test_authorize_ctrl_c_cancels(monkeypatch):
+    monkeypatch.setattr("visivo.commands.authorize.get_existing_token", lambda host=None: None)
+
+    def interrupted(timeout=None):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(token_received_event, "wait", interrupted)
+
+    result = CliRunner().invoke(authorize, ["--host", "http://localhost:3030"])
+
+    assert result.exit_code == 0
+    assert "cancelled by user" in result.output
+
+
+def test_authorize_continues_when_machine_id_fails(monkeypatch):
+    monkeypatch.setattr("visivo.commands.authorize.get_existing_token", lambda host=None: None)
+    monkeypatch.setattr("visivo.commands.authorize.is_telemetry_enabled", lambda: True)
+
+    def broken():
+        raise OSError("no id")
+
+    monkeypatch.setattr("visivo.commands.authorize.get_machine_id", broken)
+    _capture_wait(monkeypatch, True)
+    opened = _capture_opened_url(monkeypatch)
+
+    result = CliRunner().invoke(authorize, ["--host", "http://localhost:3030"])
+
+    assert result.exit_code == 0
+    assert "machine_id" not in opened[0]

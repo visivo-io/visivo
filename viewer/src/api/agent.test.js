@@ -5,7 +5,14 @@
  * runs list, so the tab works wherever the API does rather than only where a
  * socket happens to exist.
  */
-import { fetchAgentActions, listAgentSessions } from './agent';
+import {
+  deleteAgentSession,
+  fetchAgentActions,
+  listAgentSessions,
+  listAgentSessionsPage,
+  renameAgentSession,
+  startAgentSession,
+} from './agent';
 import { apiFetch } from './utils';
 import { AGENT_ACTIONS } from '../events/topics';
 
@@ -105,5 +112,102 @@ describe('listAgentSessions', () => {
     apiFetch.mockResolvedValue({ status: 500, json: async () => ({}) });
 
     await expect(listAgentSessions({ projectId: 'p1' })).rejects.toThrow();
+  });
+});
+
+describe('startAgentSession', () => {
+  const created = { status: 201, json: async () => ({ id: 's1' }) };
+
+  it('sends where a new conversation started', async () => {
+    apiFetch.mockResolvedValue(created);
+
+    await startAgentSession({ prompt: 'hi', startedOn: { label: 'Explorer' } });
+
+    expect(JSON.parse(apiFetch.mock.calls[0][1].body).started_on).toEqual({ label: 'Explorer' });
+  });
+
+  it('does not send it when continuing one', async () => {
+    apiFetch.mockResolvedValue(created);
+
+    await startAgentSession({ prompt: 'hi', sessionId: 's1', startedOn: { label: 'Explorer' } });
+
+    expect(JSON.parse(apiFetch.mock.calls[0][1].body).started_on).toBeUndefined();
+  });
+});
+
+describe('startAgentSession when busy', () => {
+  it('returns the running conversation and the message', async () => {
+    apiFetch.mockResolvedValue({
+      status: 409,
+      json: async () => ({ action: 'agent_in_progress', error: 'Busy.', session: { id: 's2' } }),
+    });
+
+    expect(await startAgentSession({ prompt: 'hi' })).toEqual({
+      busy: { session: { id: 's2' }, message: 'Busy.' },
+    });
+  });
+});
+
+describe('renameAgentSession', () => {
+  it('patches the title and returns the conversation', async () => {
+    apiFetch.mockResolvedValue({ status: 200, json: async () => ({ id: 's1', title: 'New' }) });
+
+    expect(await renameAgentSession('s1', 'New')).toEqual({ id: 's1', title: 'New' });
+    expect(apiFetch.mock.calls[0][1].method).toBe('PATCH');
+  });
+
+  it('throws with the server message when refused', async () => {
+    apiFetch.mockResolvedValue({
+      status: 400,
+      json: async () => ({ error: 'A title is required.' }),
+    });
+
+    await expect(renameAgentSession('s1', ' ')).rejects.toThrow('A title is required.');
+  });
+});
+
+describe('deleteAgentSession', () => {
+  it('deletes the conversation', async () => {
+    apiFetch.mockResolvedValue({ status: 204 });
+
+    await deleteAgentSession('s1');
+
+    expect(apiFetch.mock.calls[0][1].method).toBe('DELETE');
+  });
+
+  it('treats one that is already gone as deleted', async () => {
+    apiFetch.mockResolvedValue({ status: 404 });
+
+    await expect(deleteAgentSession('s1')).resolves.toBeUndefined();
+  });
+
+  it('throws on a failure', async () => {
+    apiFetch.mockResolvedValue({ status: 500 });
+
+    await expect(deleteAgentSession('s1')).rejects.toThrow('Failed to delete the conversation');
+  });
+});
+
+describe('listAgentSessionsPage', () => {
+  it('asks for a search and the next page', async () => {
+    apiFetch.mockResolvedValue({
+      status: 200,
+      json: async () => ({ sessions: [{ id: 's1' }], next_cursor: 'abc' }),
+    });
+
+    const page = await listAgentSessionsPage({ query: 'revenue', cursor: 'xyz', limit: 10 });
+
+    expect(page).toEqual({ sessions: [{ id: 's1' }], nextCursor: 'abc' });
+    const url = apiFetch.mock.calls[0][0];
+    expect(url).toContain('q=revenue');
+    expect(url).toContain('cursor=xyz');
+    expect(url).toContain('limit=10');
+  });
+
+  it('sends no query string when there is nothing to ask', async () => {
+    apiFetch.mockResolvedValue({ status: 200, json: async () => ({ sessions: [] }) });
+
+    expect(await listAgentSessionsPage()).toEqual({ sessions: [], nextCursor: null });
+    expect(apiFetch.mock.calls[0][0]).not.toContain('?');
   });
 });

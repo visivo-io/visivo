@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import AgentPrompt from './AgentPrompt';
+import useStore from '../stores/store';
 import { futureFlags } from '../router-config';
 import {
   cancelAgentSession,
@@ -21,6 +22,9 @@ jest.mock('../api/agent', () => ({
   fetchAgentSession: jest.fn(),
   cancelAgentSession: jest.fn(),
   listAgentSessions: jest.fn(),
+  listAgentSessionsPage: jest.fn(),
+  renameAgentSession: jest.fn(),
+  deleteAgentSession: jest.fn(),
 }));
 
 jest.mock('../api/authorization', () => ({
@@ -33,8 +37,15 @@ const session = (state, extra = {}) => ({ id: 's1', state, transcript: [], ...ex
 
 const said = (role, text) => ({ role, text, at: `2026-09-27T12:0${text.length}:00` });
 
+const openConversation = conversation => useStore.setState({ agentSession: conversation });
+
+afterEach(() => {
+  useStore.getState().agentStopWatching();
+});
+
 beforeEach(() => {
   jest.clearAllMocks();
+  useStore.setState({ agentSession: null, agentConversations: [], agentPollError: null });
   // The default for every test that is not about resuming: this project has
   // no earlier conversation.
   listAgentSessions.mockResolvedValue([]);
@@ -102,7 +113,9 @@ describe('AgentPrompt', () => {
     await userEvent.click(screen.getByTestId('agent-send'));
     await userEvent.click(await screen.findByTestId('agent-stop'));
 
-    expect(await screen.findByTestId('agent-cancelled')).toHaveTextContent(/still there as a draft/);
+    expect(await screen.findByTestId('agent-cancelled')).toHaveTextContent(
+      /still there as a draft/
+    );
   });
 
   it('shows the setup instructions verbatim when no key is configured', async () => {
@@ -120,17 +133,51 @@ describe('AgentPrompt', () => {
   });
 
   it('says so when another agent is already working', async () => {
-    startAgentSession.mockResolvedValue({ busy: session('running') });
+    startAgentSession.mockResolvedValue({
+      busy: { session: session('running'), message: 'The agent is already working.' },
+    });
     fetchAgentSession.mockResolvedValue(session('running'));
     render(<AgentPrompt />);
 
     await userEvent.type(screen.getByLabelText('What should the agent do?'), 'go');
     await userEvent.click(screen.getByTestId('agent-send'));
 
-    expect(await screen.findByTestId('agent-notice-busy')).toBeInTheDocument();
+    expect(await screen.findByTestId('agent-notice-busy')).toHaveTextContent(
+      'The agent is already working.'
+    );
   });
 
-  it('surfaces a failure with its reason', async () => {
+  it('offers to open the running conversation instead of switching to it', async () => {
+    startAgentSession.mockResolvedValue({
+      busy: {
+        session: session('running', { id: 'other', title: 'Revenue work' }),
+        message: 'Busy.',
+      },
+    });
+    const onOpenConversation = jest.fn();
+    render(<AgentPrompt onOpenConversation={onOpenConversation} />);
+
+    await userEvent.type(screen.getByLabelText('What should the agent do?'), 'go');
+    await userEvent.click(screen.getByTestId('agent-send'));
+    await userEvent.click(await screen.findByTestId('agent-notice-busy-action'));
+
+    expect(onOpenConversation).toHaveBeenCalledWith('other');
+    expect(useStore.getState().agentSession).toBeNull();
+    expect(screen.getByLabelText('What should the agent do?')).toHaveValue('go');
+  });
+
+  it('says so without opening it when the running turn is not ours to see', async () => {
+    startAgentSession.mockResolvedValue({ busy: { session: null, message: 'Busy.' } });
+    render(<AgentPrompt />);
+
+    await userEvent.type(screen.getByLabelText('What should the agent do?'), 'go');
+    await userEvent.click(screen.getByTestId('agent-send'));
+
+    expect(await screen.findByTestId('agent-notice-busy')).toHaveTextContent('Busy.');
+    expect(fetchAgentSession).not.toHaveBeenCalled();
+  });
+
+  it('surfaces a failure with its reason behind Show details', async () => {
     startAgentSession.mockResolvedValue({ session: session('running') });
     fetchAgentSession.mockResolvedValue(session('failed', { error: 'the provider said no' }));
     render(<AgentPrompt />);
@@ -138,7 +185,69 @@ describe('AgentPrompt', () => {
     await userEvent.type(screen.getByLabelText('What should the agent do?'), 'go');
     await userEvent.click(screen.getByTestId('agent-send'));
 
-    expect(await screen.findByTestId('agent-failed')).toHaveTextContent('the provider said no');
+    const failed = await screen.findByTestId('agent-failed');
+    expect(failed).toHaveTextContent('The agent stopped because of an error.');
+    expect(failed).not.toHaveTextContent('the provider said no');
+    await userEvent.click(screen.getByTestId('agent-failed-toggle'));
+    expect(screen.getByTestId('agent-failed-details')).toHaveTextContent('the provider said no');
+  });
+
+  it('replaces a raw provider status with plain copy', async () => {
+    startAgentSession.mockResolvedValue({ session: session('running') });
+    fetchAgentSession.mockResolvedValue(session('failed', { error: 'TurnFailed 503' }));
+    render(<AgentPrompt />);
+
+    await userEvent.type(screen.getByLabelText('What should the agent do?'), 'go');
+    await userEvent.click(screen.getByTestId('agent-send'));
+
+    const failed = await screen.findByTestId('agent-failed');
+    expect(failed).toHaveTextContent('The AI model is busy right now.');
+    expect(failed).not.toHaveTextContent('TurnFailed');
+    expect(failed).toHaveAttribute('data-failure-code', 'provider_busy');
+  });
+
+  it('says the agent could not start, with the reason behind Show details', async () => {
+    startAgentSession.mockRejectedValue(new Error('Failed to start the agent'));
+    render(<AgentPrompt />);
+
+    await userEvent.type(screen.getByLabelText('What should the agent do?'), 'go');
+    await userEvent.click(screen.getByTestId('agent-send'));
+
+    const notice = await screen.findByTestId('agent-notice-error');
+    expect(notice).toHaveAttribute('data-failure-code', 'start_failed');
+    expect(notice).toHaveTextContent('The agent could not start.');
+    await userEvent.click(screen.getByTestId('agent-notice-error-toggle'));
+    expect(screen.getByTestId('agent-notice-error-details')).toHaveTextContent(
+      'Failed to start the agent'
+    );
+  });
+
+  it('says the agent could not be stopped', async () => {
+    startAgentSession.mockResolvedValue({ session: session('running') });
+    fetchAgentSession.mockResolvedValue(session('running'));
+    cancelAgentSession.mockRejectedValue(new Error('Failed to stop the agent'));
+    render(<AgentPrompt />);
+
+    await userEvent.type(screen.getByLabelText('What should the agent do?'), 'go');
+    await userEvent.click(screen.getByTestId('agent-send'));
+    await userEvent.click(await screen.findByTestId('agent-stop'));
+
+    const notice = await screen.findByTestId('agent-notice-error');
+    expect(notice).toHaveAttribute('data-failure-code', 'stop_failed');
+    expect(notice).toHaveTextContent('The agent could not be stopped.');
+  });
+
+  it('shows a waiting line while the turn is queued', async () => {
+    startAgentSession.mockResolvedValue({ session: session('queued') });
+    fetchAgentSession.mockResolvedValue(session('queued'));
+    render(<AgentPrompt />);
+
+    await userEvent.type(screen.getByLabelText('What should the agent do?'), 'go');
+    await userEvent.click(screen.getByTestId('agent-send'));
+
+    expect(await screen.findByTestId('agent-working')).toHaveTextContent(
+      'Waiting for the agent to start…'
+    );
   });
 
   it('keeps the prompt when it could not be sent, so it is not retyped', async () => {
@@ -330,9 +439,10 @@ describe('AgentPrompt — when polling itself is broken', () => {
     await userEvent.type(screen.getByLabelText('What should the agent do?'), 'go');
     await userEvent.click(screen.getByTestId('agent-send'));
 
-    expect(await screen.findByTestId('agent-notice-error', {}, { timeout: 10000 })).toHaveTextContent(
-      /Lost contact with the agent/
-    );
+    const notice = await screen.findByTestId('agent-notice-error', {}, { timeout: 10000 });
+    expect(notice).toHaveTextContent(/Lost contact with the agent/);
+    expect(notice).toHaveAttribute('data-failure-code', 'lost_contact');
+    expect(notice).not.toHaveTextContent('url.replace');
   }, 15000);
 });
 
@@ -438,21 +548,16 @@ describe('what a turn did', () => {
   });
 });
 
-describe('picking the conversation back up', () => {
-  // Navigate away and back, or refresh, and the transcript used to vanish —
-  // even though the server still had it. Reported against cloud, but it was
-  // never a cloud bug: nothing ever asked which conversation this project was
-  // having.
-  const listed = (id, state) => ({ id, state, prompt: 'earlier', turns: 2 });
-
+describe('the open conversation', () => {
+  // Which conversation is open is the page's to decide, from the URL; this
+  // shows whichever the store holds.
   const whole = (id, state, text) =>
     session(state, { id, transcript: [said('user', 'earlier'), said('agent', text)] });
 
   it('opens at the end of the conversation', async () => {
     const scrollIntoView = jest.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
-    listAgentSessions.mockResolvedValue([listed('s1', 'succeeded')]);
-    fetchAgentSession.mockResolvedValue(whole('s1', 'succeeded', 'Built it earlier.'));
+    openConversation(whole('s1', 'succeeded', 'Built it earlier.'));
 
     render(<AgentPrompt />);
 
@@ -461,72 +566,59 @@ describe('picking the conversation back up', () => {
     delete Element.prototype.scrollIntoView;
   });
 
-  it('shows the last conversation without being asked', async () => {
-    listAgentSessions.mockResolvedValue([listed('s9', 'succeeded')]);
-    fetchAgentSession.mockResolvedValue(whole('s9', 'succeeded', 'Built it earlier.'));
+  it('keeps a turn that is still working up to date', async () => {
+    openConversation(whole('s1', 'running', 'partway'));
+    fetchAgentSession.mockResolvedValue(whole('s1', 'succeeded', 'Finished.'));
+
     render(<AgentPrompt />);
 
-    expect(await screen.findByTestId('agent-transcript')).toHaveTextContent('Built it earlier.');
-    expect(fetchAgentSession).toHaveBeenCalledWith('s9', undefined);
-  });
-
-  it('prefers a turn that is still working over a newer finished one', async () => {
-    // A reload mid-turn is the moment this feels most like lost work.
-    listAgentSessions.mockResolvedValue([listed('s2', 'succeeded'), listed('s1', 'running')]);
-    fetchAgentSession.mockResolvedValue(whole('s1', 'running', 'partway'));
-    render(<AgentPrompt />);
-
-    expect(await screen.findByTestId('agent-stop')).toBeInTheDocument();
+    expect(await screen.findByText('Finished.')).toBeInTheDocument();
     expect(fetchAgentSession).toHaveBeenCalledWith('s1', undefined);
   });
 
   it('does not poll a conversation that has already finished', async () => {
-    listAgentSessions.mockResolvedValue([listed('s9', 'succeeded')]);
-    fetchAgentSession.mockResolvedValue(whole('s9', 'succeeded', 'Built it earlier.'));
+    openConversation(whole('s9', 'succeeded', 'Built it earlier.'));
     render(<AgentPrompt />);
 
     await screen.findByTestId('agent-transcript');
-    const polls = fetchAgentSession.mock.calls.length;
     await new Promise(resolve => setTimeout(resolve, 1200));
 
-    expect(fetchAgentSession).toHaveBeenCalledTimes(polls);
+    expect(fetchAgentSession).not.toHaveBeenCalled();
     expect(screen.getByTestId('agent-send')).toBeInTheDocument();
   });
 
-  it('a project with no history looks exactly as it always did', async () => {
-    listAgentSessions.mockResolvedValue([]);
-    render(<AgentPrompt />);
-
-    expect(await screen.findByTestId('agent-send')).toBeInTheDocument();
-    expect(screen.queryByTestId('agent-transcript')).not.toBeInTheDocument();
-    expect(fetchAgentSession).not.toHaveBeenCalled();
-  });
-
-  it('a list that cannot be read leaves the tab usable and says nothing', async () => {
-    // They came here to ask for something. A failed lookup of what they asked
-    // last time is not worth an error box.
-    listAgentSessions.mockRejectedValue(new Error('offline'));
-    render(<AgentPrompt />);
-
-    expect(await screen.findByTestId('agent-send')).toBeInTheDocument();
-    expect(screen.queryByTestId('agent-notice-error')).not.toBeInTheDocument();
-  });
-
-  it('does not overwrite a conversation started while it was still looking', async () => {
-    let release;
-    listAgentSessions.mockReturnValue(new Promise(resolve => (release = resolve)));
+  it('with none open, the next message starts a new conversation where it was asked', async () => {
     startAgentSession.mockResolvedValue({ session: session('running', { id: 'new' }) });
-    fetchAgentSession.mockResolvedValue(
-      session('succeeded', { id: 'new', transcript: [said('agent', 'The new one.')] })
+    fetchAgentSession.mockResolvedValue(session('succeeded', { id: 'new' }));
+    const onConversationStarted = jest.fn();
+    render(
+      <AgentPrompt
+        startedOn={{ label: 'Explorer' }}
+        onConversationStarted={onConversationStarted}
+      />
     );
-    render(<AgentPrompt />);
 
-    await userEvent.type(screen.getByLabelText('What should the agent do?'), 'go');
+    await userEvent.type(await screen.findByLabelText('What should the agent do?'), 'go');
     await userEvent.click(screen.getByTestId('agent-send'));
-    release([listed('old', 'succeeded')]);
 
-    expect(await screen.findByTestId('agent-transcript')).toHaveTextContent('The new one.');
-    expect(fetchAgentSession).not.toHaveBeenCalledWith('old', undefined);
+    expect(startAgentSession).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId: undefined, startedOn: { label: 'Explorer' } })
+    );
+    expect(onConversationStarted).toHaveBeenCalledWith(expect.objectContaining({ id: 'new' }));
+  });
+
+  it('a reply in an open conversation does not start a new one', async () => {
+    openConversation(whole('s1', 'succeeded', 'Done.'));
+    startAgentSession.mockResolvedValue({ session: whole('s1', 'running', 'Done.') });
+    fetchAgentSession.mockResolvedValue(whole('s1', 'succeeded', 'Done again.'));
+    const onConversationStarted = jest.fn();
+    render(<AgentPrompt onConversationStarted={onConversationStarted} />);
+
+    await userEvent.type(screen.getByLabelText('What should the agent do?'), 'more');
+    await userEvent.click(screen.getByTestId('agent-send'));
+
+    expect(startAgentSession).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 's1' }));
+    expect(onConversationStarted).not.toHaveBeenCalled();
   });
 });
 
@@ -572,7 +664,9 @@ describe('before this serve has been authorized', () => {
 
     fetchAuthorization.mockResolvedValue({ authorized: true, host: 'https://app.visivo.io' });
 
-    expect(await screen.findByTestId('agent-send', undefined, { timeout: 5000 })).toBeInTheDocument();
+    expect(
+      await screen.findByTestId('agent-send', undefined, { timeout: 5000 })
+    ).toBeInTheDocument();
   });
 
   it('keeps bring-your-own-key, below and collapsed', async () => {
@@ -646,7 +740,111 @@ describe('running out of credit mid-turn', () => {
     await userEvent.type(screen.getByLabelText('What should the agent do?'), 'go');
     await userEvent.click(screen.getByTestId('agent-send'));
 
-    expect(await screen.findByTestId('agent-failed')).toHaveTextContent('something actually broke');
+    expect(await screen.findByTestId('agent-failed')).toHaveAttribute(
+      'data-failure-code',
+      'unknown'
+    );
+    await userEvent.click(screen.getByTestId('agent-failed-toggle'));
+    expect(screen.getByTestId('agent-failed-details')).toHaveTextContent(
+      'something actually broke'
+    );
     expect(screen.queryByTestId('agent-limit-reached')).not.toBeInTheDocument();
+  });
+});
+
+describe('a conversation too large to send', () => {
+  const tooLarge = () =>
+    session('failed', {
+      error:
+        'This conversation has grown too large to send. Start a new one to carry on with what you were doing.',
+      transcript: [said('user', 'earlier'), said('user', 'add a revenue chart')],
+    });
+
+  it('starts a new conversation with the message that failed', async () => {
+    openConversation(tooLarge());
+    const onStartNew = jest.fn(() => useStore.getState().agentNew());
+    render(<AgentPrompt onStartNew={onStartNew} />);
+
+    await userEvent.click(await screen.findByTestId('agent-failed-action'));
+
+    expect(onStartNew).toHaveBeenCalled();
+    expect(screen.getByLabelText('What should the agent do?')).toHaveValue('add a revenue chart');
+    expect(screen.queryByTestId('agent-failed')).not.toBeInTheDocument();
+  });
+
+  it('works without a page to navigate', async () => {
+    openConversation(tooLarge());
+    render(<AgentPrompt />);
+
+    await userEvent.click(await screen.findByText('Start a new conversation'));
+
+    expect(useStore.getState().agentSession).toBeNull();
+  });
+
+  it('an ordinary failure offers no new conversation', async () => {
+    openConversation(session('failed', { error: 'the provider said no' }));
+    render(<AgentPrompt />);
+
+    await screen.findByTestId('agent-failed');
+    expect(screen.queryByTestId('agent-failed-action')).not.toBeInTheDocument();
+  });
+});
+
+describe('a first message sent without a click (VIS-1759)', () => {
+  const FIRST = 'Check the data in sales.';
+
+  it('sends it once the project is found to have no conversation', async () => {
+    startAgentSession.mockResolvedValue({ session: session('running') });
+    fetchAgentSession.mockResolvedValue(session('running'));
+    const onAutoSent = jest.fn();
+
+    render(<AgentPrompt autoSend={FIRST} onAutoSent={onAutoSent} />);
+
+    expect(await screen.findByTestId('agent-stop')).toBeInTheDocument();
+    expect(startAgentSession).toHaveBeenCalledTimes(1);
+    expect(startAgentSession).toHaveBeenCalledWith(
+      expect.objectContaining({ prompt: FIRST, sessionId: undefined })
+    );
+    expect(onAutoSent).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the conversation already open instead of sending again', async () => {
+    openConversation(
+      session('succeeded', { transcript: [said('user', FIRST), said('agent', 'Done.')] })
+    );
+
+    render(<AgentPrompt autoSend={FIRST} />);
+
+    expect(await screen.findByTestId('agent-transcript')).toHaveTextContent('Done.');
+    expect(startAgentSession).not.toHaveBeenCalled();
+  });
+
+  it('waits until the page is ready', async () => {
+    render(<AgentPrompt autoSend={FIRST} ready={false} />);
+
+    expect(await screen.findByTestId('agent-send')).toBeInTheDocument();
+    expect(startAgentSession).not.toHaveBeenCalled();
+  });
+
+  it('waits for an unauthorized serve to be connected', async () => {
+    fetchAuthorization.mockResolvedValue({ authorized: false, host: 'https://app.visivo.io' });
+
+    render(<AgentPrompt autoSend={FIRST} />);
+
+    expect(await screen.findByTestId('agent-authorize-button')).toBeInTheDocument();
+    expect(startAgentSession).not.toHaveBeenCalled();
+  });
+
+  it('with no credit, it stops and keeps the message to send again', async () => {
+    startAgentSession.mockResolvedValue({
+      limitReached: 'This account is out of credit. Buy more to keep going.',
+      limitReason: 'no_credit',
+    });
+
+    render(<AgentPrompt autoSend={FIRST} />);
+
+    expect(await screen.findByTestId('agent-notice-no-credit')).toBeInTheDocument();
+    expect(screen.getByLabelText('What should the agent do?')).toHaveValue(FIRST);
+    expect(screen.getByTestId('agent-send')).toBeEnabled();
   });
 });

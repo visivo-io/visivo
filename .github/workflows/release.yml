@@ -110,7 +110,9 @@ jobs:
           uv version ${{ inputs.version }}
           echo "VISIVO_VERSION = \"${{ inputs.version }}\"" > visivo/version.py
           python .github/scripts/set_server_json_version.py ${{ inputs.version }}
+          python .github/scripts/set_plugin_version.py ${{ inputs.version }}
           uv run write-schema-json
+          cp visivo/src/visivo_project_schema.json viewer/src/schemas/visivo_project_schema.json
           uv run copy-install-script
 
       # Before the tag and the GitHub release, so a package PyPI would refuse stops the release here.
@@ -180,3 +182,11 @@ jobs:
           token: ${{ secrets.CORE_DEPLOY_TOKEN }}
           repository: visivo-io/core
           event-type: visivo-release
+
+  deploy-docs-examples:
+    needs: create-release
+    if: ${{ inputs.dryrun == false }}
+    uses: ./.github/workflows/deploy_docs_examples.yml
+    with:
+      ref: v${{ inputs.version }}
+    secrets: inherit

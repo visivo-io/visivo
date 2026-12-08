@@ -1,17 +1,16 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import useStore from '../stores/store';
 import { FiSend, FiSquare } from 'react-icons/fi';
-import {
-  cancelAgentSession,
-  fetchAgentSession,
-  listAgentSessions,
-  startAgentSession,
-} from '../api/agent';
+import { cancelAgentSession, startAgentSession } from '../api/agent';
+import { isActiveAgentSession } from '../stores/agentStore';
 import AgentToolCalls, { ActionRow } from './AgentToolCalls';
+import AgentReply from './AgentReply';
 import { subscribe } from '../events/eventSource';
 import { AGENT_ACTIVITY } from '../events/topics';
 import AgentAuthorize from './AgentAuthorize';
 import useAuthorization from '../hooks/useAuthorization';
+import AgentFailure from './AgentFailure';
+import { agentProgressLine, describeAgentFailure } from '../utils/agentFailureCopy';
 
 /**
  * A conversation with the built-in loop.
@@ -31,13 +30,7 @@ import useAuthorization from '../hooks/useAuthorization';
  * it is doing something they did not intend.
  */
 
-const POLL_MS = 1000;
-// Enough that a momentary blip rides through, few enough that something
-// structurally broken says so rather than spinning forever.
-const POLL_FAILURES_BEFORE_GIVING_UP = 5;
-const ACTIVE = ['queued', 'running'];
-
-const isActive = session => Boolean(session) && ACTIVE.includes(session.state);
+const isActive = isActiveAgentSession;
 
 const FIRST_PLACEHOLDER =
   'Ask for a source, model, insight, chart, table or dashboard, or a change to one.\n' +
@@ -47,46 +40,70 @@ const FIRST_PLACEHOLDER =
 const REPLY_PLACEHOLDER =
   'Reply, or ask for the next change, e.g. “make that a line chart” or “add it to the dashboard”';
 
-const AgentPrompt = () => {
+/**
+ * The open conversation, and the box to talk in.
+ *
+ * Which conversation is open is the store's (`agentSession`), set by whoever
+ * owns the URL. With none open, the next message starts a new conversation,
+ * sent with `startedOn`, and `onConversationStarted` is told its id.
+ *
+ * `autoSend` is sent once, as the first message, when `ready` says the page has
+ * settled on there being no conversation to show; `onAutoSent` is told when it
+ * goes. Onboarding uses it to start the first session without a click
+ * (VIS-1759).
+ */
+const AgentPrompt = ({
+  autoSend = null,
+  onAutoSent,
+  ready = true,
+  startedOn = null,
+  onConversationStarted,
+  onStartNew,
+  onOpenConversation,
+} = {}) => {
   // Addressed per project, so the same component drives a local loop and a
   // cloud one without knowing which it has.
   const projectId = useStore(state => state.project?.id);
+  const session = useStore(state => state.agentSession);
+  const pollError = useStore(state => state.agentPollError);
+  const agentWatch = useStore(state => state.agentWatch);
+  const agentNew = useStore(state => state.agentNew);
+  const agentForget = useStore(state => state.agentForget);
+  const agentPollNow = useStore(state => state.agentPollNow);
+  const agentStopWatching = useStore(state => state.agentStopWatching);
   const [prompt, setPrompt] = useState('');
-  const [session, setSession] = useState(null);
   const [notice, setNotice] = useState(null);
   const [starting, setStarting] = useState(false);
   const [modelSource, setModelSource] = useState(null);
-  const timer = useRef(null);
-  // The running poll's own tick, so a push can run it early.
-  const tick = useRef(null);
   // One idea of "authorized", shared with Deploy (VIS-1377). Until this the
   // tab's answer to a first-time user was the resolver's BYO error.
-  const { authorized, host, working: authorizing, message: authMessage, authorize } =
-    useAuthorization();
-  // Whether this person has started talking. The resume below must never
-  // overwrite a conversation they began while it was still asking the server
-  // what the last one was.
-  const spokeFirst = useRef(false);
+  const {
+    authorized,
+    host,
+    working: authorizing,
+    message: authMessage,
+    authorize,
+  } = useAuthorization();
+  const autoSent = useRef(false);
 
-  const stopPolling = useCallback(() => {
-    if (timer.current) {
-      clearInterval(timer.current);
-      timer.current = null;
-    }
-    tick.current = null;
-  }, []);
+  // The poll belongs to whatever is showing it: resumed on mount, stopped on
+  // unmount.
+  useEffect(() => {
+    const open = useStore.getState().agentSession;
+    if (isActive(open)) agentWatch(open, projectId);
+    return agentStopWatching;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId]);
 
-  useEffect(() => stopPolling, [stopPolling]);
+  useEffect(() => {
+    if (pollError) setNotice({ kind: 'error', context: 'poll', text: pollError });
+  }, [pollError]);
+
+  // A push only brings the next poll forward; with no socket it never fires.
+  useEffect(() => subscribe(AGENT_ACTIVITY, () => agentPollNow()), [agentPollNow]);
 
   // The box sits under the conversation, so bring it into view when the tab
   // opens on one and each time it grows: the latest exchange is just above it.
-  // A push only brings the next poll forward; with no socket it never fires.
-  useEffect(() => {
-    return subscribe(AGENT_ACTIVITY, () => {
-      tick.current?.();
-    });
-  }, []);
-
   const box = useRef(null);
   const turns = session?.transcript?.length || 0;
   const working = isActive(session);
@@ -94,93 +111,21 @@ const AgentPrompt = () => {
     if (turns > 0) box.current?.scrollIntoView?.({ block: 'end' });
   }, [turns, working]);
 
-  // Read off the store rather than captured in the callback's closure: the
-  // poll is created once and would otherwise hold the first render's function.
-  const refreshAfterAgentTurn = useCallback(() => {
-    const { checkCommitStatus } = useStore.getState();
-    if (checkCommitStatus) checkCommitStatus();
-  }, []);
-
-  const poll = useCallback(
-    sessionId => {
-      stopPolling();
-      let consecutiveFailures = 0;
-      const check = async () => {
-        try {
-          const latest = await fetchAgentSession(sessionId, projectId);
-          consecutiveFailures = 0;
-          if (!latest) return;
-          setSession(latest);
-          if (!isActive(latest)) {
-            stopPolling();
-            // The agent writes server-side, so nothing here knows the draft
-            // tier moved. Without this the top bar keeps offering Deploy over
-            // Commit, and the Run view keeps showing a stale staged set, until
-            // some unrelated edit happens to refetch.
-            refreshAfterAgentTurn();
-          }
-        } catch (error) {
-          // One failed poll is not a failed session — the next may work. But
-          // a poll that keeps failing is not a blip, it is broken, and
-          // swallowing it forever is how a bad URL looked like an agent that
-          // never answered.
-          consecutiveFailures += 1;
-          if (consecutiveFailures >= POLL_FAILURES_BEFORE_GIVING_UP) {
-            stopPolling();
-            setNotice({
-              kind: 'error',
-              text: `Lost contact with the agent: ${error.message}`,
-            });
-          }
-        }
-      };
-      // Once immediately: a loop that answers in under a second should not
-      // look like it is still working for a second.
-      check();
-      tick.current = check;
-      timer.current = setInterval(check, POLL_MS);
-    },
-    [stopPolling, projectId, refreshAfterAgentTurn]
-  );
-
-  // The conversation this project was having, picked up where it left off.
-  //
-  // Both backends already store it — rows in cloud, the serve process's memory
-  // locally — and both already answer with a list. Nothing read it, so a
-  // reload or a trip to another tab lost a transcript that was sitting on the
-  // server the whole time.
+  // A notice is about the conversation it was given in. Switching to another
+  // clears it, unless this box made the switch while saying something.
+  const switchedHere = useRef(false);
   useEffect(() => {
-    let current = true;
-    const resume = async () => {
-      try {
-        const sessions = await listAgentSessions({ projectId });
-        if (!current || spokeFirst.current || !sessions?.length) return;
-        // An active turn first: a reload mid-turn is exactly the moment this
-        // feels like lost work. Otherwise the most recent conversation, shown
-        // but not polled — there is nothing to wait for.
-        const wanted = sessions.find(candidate => ACTIVE.includes(candidate.state)) || sessions[0];
-        // The list omits transcripts by design, so the one being resumed has
-        // to be fetched whole.
-        const full = await fetchAgentSession(wanted.id, projectId);
-        if (!current || spokeFirst.current || !full) return;
-        setSession(full);
-        if (isActive(full)) poll(full.id);
-      } catch {
-        // A project with no agent history is the ordinary case, and a list
-        // that cannot be read is not worth interrupting someone with: they
-        // came here to ask for something, and Send still works.
-      }
-    };
-    resume();
-    return () => {
-      current = false;
-    };
-  }, [projectId, poll]);
+    if (switchedHere.current) {
+      switchedHere.current = false;
+      return;
+    }
+    setNotice(null);
+  }, [session?.id]);
 
-  const onSend = async () => {
-    const asked = prompt.trim();
+  const onSend = () => send(prompt.trim());
+
+  const send = async asked => {
     if (!asked || starting) return;
-    spokeFirst.current = true;
     setStarting(true);
     setNotice(null);
     try {
@@ -188,6 +133,7 @@ const AgentPrompt = () => {
         projectId,
         prompt: asked,
         sessionId: session?.id,
+        ...(startedOn ? { startedOn } : {}),
       });
       if (result.unconfigured) {
         setNotice({ kind: 'configure', text: result.unconfigured });
@@ -207,36 +153,67 @@ const AgentPrompt = () => {
       if (result.sessionGone) {
         // Drop the dead id so the next Send starts a conversation rather than
         // failing the same way again.
-        setSession(null);
+        if (session) agentForget(session.id);
+        switchedHere.current = true;
+        agentNew();
         setNotice({ kind: 'gone', text: `${result.sessionGone} Send again to start a new one.` });
         return;
       }
       if (result.busy) {
-        setSession(result.busy);
-        setNotice({ kind: 'busy', text: 'An agent is already working. Stop it first.' });
-        poll(result.busy.id);
+        const running = result.busy.session;
+        setNotice({
+          kind: 'busy',
+          text: result.busy.message || 'An agent is already working. Stop it first.',
+          action:
+            running && running.id !== session?.id
+              ? { label: `Open “${running.title || 'the running conversation'}”`, id: running.id }
+              : null,
+        });
         return;
       }
       setPrompt('');
-      setSession(result.session);
+      const isNew = !session;
+      agentWatch(result.session, projectId);
       setModelSource(result.session.model_source || null);
-      poll(result.session.id);
+      if (isNew) onConversationStarted?.(result.session);
     } catch (error) {
-      setNotice({ kind: 'error', text: error.message });
+      setNotice({ kind: 'error', context: 'start', text: error.message });
     } finally {
       setStarting(false);
     }
   };
 
+  useEffect(() => {
+    if (!autoSend || autoSent.current || !ready || authorized !== true) return;
+    if (session) return;
+    autoSent.current = true;
+    // In the box too, so a refusal (no credit, no key) leaves it there to send
+    // again once that is fixed.
+    setPrompt(autoSend);
+    send(autoSend);
+    onAutoSent?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSend, ready, authorized, session]);
+
   const onStop = async () => {
     if (!session) return;
     try {
       const result = await cancelAgentSession(session.id, projectId);
-      setSession(result.session);
-      stopPolling();
+      agentWatch(result.session, projectId);
     } catch (error) {
-      setNotice({ kind: 'error', text: error.message });
+      setNotice({ kind: 'error', context: 'stop', text: error.message });
     }
+  };
+
+  // A conversation too large to send can only carry on in a new one, with the
+  // message that failed ready to send again.
+  const startNewWith = draft => {
+    setPrompt(draft || '');
+    if (onStartNew) onStartNew();
+    else agentNew();
+  };
+  const openRunning = id => {
+    if (onOpenConversation) onOpenConversation(id);
   };
 
   const running = isActive(session);
@@ -259,14 +236,11 @@ const AgentPrompt = () => {
   }
 
   return (
-    <div
-      className="bg-white border border-gray-200 rounded-lg p-4 mb-4"
-      data-testid="agent-prompt"
-    >
+    <div className="bg-white border border-gray-200 rounded-lg p-4 mb-4" data-testid="agent-prompt">
       {(turns > 0 || ended) && (
         <div className="mb-3">
           {turns > 0 && <Transcript entries={session.transcript} running={running} />}
-          {ended && <Outcome session={session} />}
+          {ended && <Outcome session={session} onStartNew={startNewWith} />}
         </div>
       )}
 
@@ -312,12 +286,20 @@ const AgentPrompt = () => {
         )}
         {running && (
           <span className="text-sm text-gray-500" data-testid="agent-working">
-            Working… every change lands as a draft you can review.
+            {agentProgressLine(session.state)}
           </span>
         )}
       </div>
 
-      {notice && (
+      {notice?.kind === 'error' && (
+        <AgentFailure
+          error={notice.text}
+          context={notice.context}
+          className="mt-3"
+          testId="agent-notice-error"
+        />
+      )}
+      {notice && notice.kind !== 'error' && (
         <div
           className={`mt-3 rounded-md p-3 text-sm ${
             // Both of these are "here is what to do", so they read as
@@ -329,9 +311,18 @@ const AgentPrompt = () => {
           data-testid={`agent-notice-${notice.kind}`}
         >
           {notice.text}
+          {notice.action && onOpenConversation && (
+            <button
+              type="button"
+              onClick={() => openRunning(notice.action.id)}
+              className="ml-2 font-medium underline"
+              data-testid={`agent-notice-${notice.kind}-action`}
+            >
+              {notice.action.label}
+            </button>
+          )}
         </div>
       )}
-
 
       {modelSource && (
         <div className="mt-2 text-xs text-gray-400" data-testid="agent-model-source">
@@ -405,13 +396,11 @@ export function AgentTimeline({ items }) {
           it was collapsed. */}
       {groups.map((entry, index) =>
         entry.kind === 'text' ? (
-          <p
+          <AgentReply
             key={`text-${index}`}
-            className="whitespace-pre-wrap"
+            text={entry.text}
             data-testid="agent-timeline-text"
-          >
-            {entry.text}
-          </p>
+          />
         ) : (
           <ToolGroup
             key={`actions-${index}`}
@@ -449,7 +438,11 @@ export function Transcript({ entries, running }) {
           ) : (
             <>
               <AgentToolCalls actions={entry.actions} />
-              {entry.text}
+              {entry.role === 'user' ? (
+                <p className="whitespace-pre-wrap">{entry.text}</p>
+              ) : (
+                <AgentReply text={entry.text} data-testid="agent-reply" />
+              )}
             </>
           )}
         </div>
@@ -463,7 +456,10 @@ export function Transcript({ entries, running }) {
   );
 }
 
-function Outcome({ session }) {
+const lastAsked = session =>
+  [...(session.transcript || [])].reverse().find(entry => entry.role === 'user')?.text || '';
+
+function Outcome({ session, onStartNew }) {
   if (session.state === 'cancelled') {
     return (
       <div className="mt-3 text-sm text-gray-500" data-testid="agent-cancelled">
@@ -483,10 +479,18 @@ function Outcome({ session }) {
       </div>
     );
   }
+  const tooLarge = describeAgentFailure(session.error, 'turn').code === 'too_large';
   return (
-    <div className="mt-3 rounded-md bg-highlight-50 p-3 text-sm text-highlight-900" data-testid="agent-failed">
-      {session.error || 'The agent failed.'}
-    </div>
+    <AgentFailure
+      error={session.error}
+      className="mt-3"
+      testId="agent-failed"
+      action={
+        tooLarge
+          ? { label: 'Start a new conversation', onClick: () => onStartNew(lastAsked(session)) }
+          : null
+      }
+    />
   );
 }
 
