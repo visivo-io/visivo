@@ -72,7 +72,10 @@ When Claude calls a tool, the tool arguments go to Visivo Cloud, and the result 
 - **Create.** It can create a branch, create a project, and store a small table that you give Claude as a CSV file and a source in a draft.
 
 It has no tool that commits, merges, deploys or deletes. You review each draft in Visivo Cloud and commit it there.
-Visivo Cloud keeps a record of tool calls. The [privacy policy](https://visivo.io/privacy) says what Visivo stores.
+Visivo Cloud keeps a record of tool calls: the tool, the object and the outcome.
+For a query, a data preview or a screenshot, it also keeps the request and the result as a job record of the project.
+It counts each call for product analytics with the tool name, the outcome and the duration. The count does not include the arguments or the result.
+The [privacy policy](https://visivo.io/privacy) says what Visivo stores.
 To disconnect in Claude Code, run `/mcp`, select the server and clear the authentication. In Cowork and on the web, disconnect it under **Connectors**.
 
 ## Three ways to change a project

@@ -200,7 +200,15 @@ def test_readme_discloses_the_cloud_server_and_its_writes():
 
     assert f"`{cloud['url']}`" in readme
     assert f"`plugin:visivo:{CLOUD_SERVER}`" in readme
-    for disclosed in ("OAuth", "create a project", "CSV file", "Query results go to Claude"):
+    for disclosed in (
+        "OAuth",
+        "create a project",
+        "CSV file",
+        "Query results go to Claude",
+        "keeps the request and the result as a job record",
+        "counts each call for product analytics",
+        "does not include the arguments or the result",
+    ):
         assert disclosed in readme, disclosed
     assert "has no tool that commits, merges, deploys or deletes" in readme
 
