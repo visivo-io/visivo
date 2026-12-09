@@ -5,6 +5,7 @@ rules read the whole repository, not only claude-plugin/, so a change that does
 not touch the plugin can stop the directory from reading it.
 """
 
+import importlib.util
 import json
 import re
 import shutil
@@ -18,10 +19,22 @@ REPO = Path(__file__).resolve().parents[1]
 PLUGIN = REPO / "claude-plugin"
 MANIFEST = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())
 README = (PLUGIN / "README.md").read_text()
+RELEASE_WORKFLOW = (REPO / ".github" / "workflows" / "release.yml").read_text()
+AUTHORIZE = (REPO / "visivo" / "commands" / "authorize.py").read_text()
+AUTHORIZE_URL_VALUES = {
+    "redirect_url": "`localhost:5001`",
+    "name": "the host name of your computer",
+    "machine_id": "the machine id of the CLI telemetry",
+    "source": "`source=plugin`",
+}
+
+spec = importlib.util.spec_from_file_location(
+    "check_archive_size", REPO / ".github" / "scripts" / "check_archive_size.py"
+)
+check_archive_size = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(check_archive_size)
 
 MIB = 1024 * 1024
-ARCHIVE_STOP_BYTES = 50 * MIB
-ARCHIVE_ROOM_BYTES = MIB // 2
 UNPACKED_STOP_BYTES = 256 * MIB
 ENTRY_STOP = 10_000
 PLUGIN_FILE_STOP = 512
@@ -31,7 +44,8 @@ ICON_STOP_BYTES = 2 * 1000 * 1000
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"}
 SYSTEM_FILES = {".DS_Store", "Thumbs.db", "desktop.ini", "__MACOSX"}
 WINDOWS_DEVICE = re.compile(r"^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$", re.I)
-REWRITING_ATTRIBUTE = re.compile(r"\b(export-ignore|export-subst|filter\s*=)")
+ARCHIVE_ATTRIBUTES = {"export-ignore", "export-subst"}
+CONTENT_ATTRIBUTES = {"filter", "ident", "text", "eol", "crlf", "working-tree-encoding"}
 
 
 def _git(*args):
@@ -54,6 +68,16 @@ def _entries(files):
 
 def _plugin_files():
     return [REPO / name for name in _tracked() if name.startswith(PLUGIN.name + "/")]
+
+
+def _set_attributes(gitattributes):
+    return {
+        attribute.split("=", 1)[0]
+        for line in gitattributes.splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+        for attribute in line.split()[1:]
+        if attribute[0] not in "-!"
+    }
 
 
 def _readme_words():
@@ -102,6 +126,20 @@ def test_readme_links_the_pages_the_manifest_lists():
         assert f"({MANIFEST[key]})" in README, key
 
 
+def test_readme_names_each_value_the_authorize_url_carries():
+    first = AUTHORIZE.split("params = {", 1)[1].split("}", 1)[0]
+    sent = set(re.findall(r'"(\w+)":', first)) | set(re.findall(r'params\["(\w+)"\]', AUTHORIZE))
+
+    assert sent == set(AUTHORIZE_URL_VALUES)
+    for value, words in AUTHORIZE_URL_VALUES.items():
+        assert words in README, value
+
+
+def test_readme_names_the_browser_download_and_each_telemetry_sender():
+    for words in ("`screenshot_dashboard`", "Chromium", "`e.visivo.io`", "`visivo telemetry off`"):
+        assert words in README, words
+
+
 def test_plugin_folder_holds_only_files_the_directory_inspects():
     files = _plugin_files()
 
@@ -115,10 +153,36 @@ def test_plugin_folder_holds_only_files_the_directory_inspects():
         path.read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize(
+    "line, names",
+    [
+        ("*.png export-ignore", {"export-ignore"}),
+        ("version.py export-subst", {"export-subst"}),
+        ("*.bin filter=lfs diff=lfs merge=lfs -text", {"filter", "diff", "merge"}),
+        ("* text=auto eol=lf", {"text", "eol"}),
+        ("*.py ident", {"ident"}),
+        ("*.csv working-tree-encoding=UTF-16LE", {"working-tree-encoding"}),
+        ("# *.png export-ignore", set()),
+        ("*.png -text !eol -export-ignore", set()),
+        ("", set()),
+    ],
+)
+def test_set_attributes_reads_the_attributes_a_line_sets(line, names):
+    assert _set_attributes(line) == names
+
+
 def test_no_gitattributes_file_changes_what_github_archives():
     for name in _tracked():
-        if name.rsplit("/", 1)[-1] == ".gitattributes":
-            assert not REWRITING_ATTRIBUTE.search((REPO / name).read_text()), name
+        if name.rsplit("/", 1)[-1] != ".gitattributes":
+            continue
+        read_for_content = name == ".gitattributes" or name.startswith(PLUGIN.name + "/")
+        refused = ARCHIVE_ATTRIBUTES | (CONTENT_ATTRIBUTES if read_for_content else set())
+        found = _set_attributes((REPO / name).read_text()) & refused
+        assert not found, (
+            f"{name} sets {sorted(found)}. The plugin directory stops with "
+            "'Couldn't validate that repository' when a .gitattributes file changes "
+            "what GitHub archives."
+        )
 
 
 def test_each_tracked_name_is_valid_on_windows_and_macos():
@@ -138,12 +202,17 @@ def test_repository_stays_under_the_size_at_which_the_directory_stops():
         int(line.split()[3]) for line in _git("ls-tree", "-r", "-l", "HEAD").decode().splitlines()
     ]
     files = _git("ls-tree", "-r", "--name-only", "-z", "HEAD").decode().split("\0")
-    archive = len(_git("archive", "--format=zip", "--prefix=visivo-io-visivo-0000000/", "HEAD"))
 
     assert len(_entries([f for f in files if f])) < ENTRY_STOP
     assert sum(sizes) < UNPACKED_STOP_BYTES
-    assert archive < ARCHIVE_STOP_BYTES - ARCHIVE_ROOM_BYTES, (
-        f"GitHub's archive of this commit is {archive / MIB:.2f} MiB. The plugin directory "
-        f"stops reading the repository at {ARCHIVE_STOP_BYTES // MIB} MiB, and then the "
-        "listing gets no new version. Remove large tracked files before this limit."
+    assert not check_archive_size.problem(check_archive_size.archive_bytes("HEAD"))
+
+
+def test_release_measures_the_archive_before_it_commits_the_viewer_build():
+    build = RELEASE_WORKFLOW.index("yarn install && yarn deploy")
+    check = RELEASE_WORKFLOW.index(
+        'python .github/scripts/check_archive_size.py "$(git write-tree)"'
     )
+    commit = RELEASE_WORKFLOW.index("- name: Commit changes")
+
+    assert build < RELEASE_WORKFLOW.index("git add -A", build) < check < commit

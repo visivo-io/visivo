@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["pillow>=11"]
+# dependencies = ["pillow>=12.1"]
 # ///
 """Render the listing icon of the Claude plugin from the Visivo brand mark.
 

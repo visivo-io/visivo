@@ -71,9 +71,13 @@ The plugin has no code of its own, so it collects no data. Its skills tell Claud
 The MCP tools read your project and run read-only queries on your sources. The rows that a tool returns go to Claude.
 An MCP write makes a draft. The MCP server has no tool that commits, deploys or deletes.
 The `read_skill` tool returns guidance text from the Visivo package that you installed. It does not download text.
+The `screenshot_dashboard` tool starts a headless browser on your machine, opens a dashboard of your local server and returns the image to Claude.
+It works only when you installed Visivo with the `screenshot` extra. On first use, Visivo downloads the Chromium browser, about 260 MB.
 
 **Deploy.** The skills send nothing to Visivo Cloud until you ask for a deploy.
 `visivo authorize` opens a Visivo Cloud page in your browser and waits on `localhost:5001` for the token. The CLI stores the token in `~/.visivo/profile.yml`. The skill tells Claude not to print, read or copy it.
+The URL of that page carries the host name of your computer. The page shows it as the device name, and you can change it before you authorize. It becomes the name of the token.
+When telemetry is on, the URL also carries the machine id of the CLI telemetry. Visivo Cloud then links that id to your account, so the telemetry of this machine is no longer anonymous to Visivo.
 `visivo deploy` sends the project and its data to Visivo Cloud at `app.visivo.io`, where other people on your account can see it.
 
 **The `source` label.** When you ask for a deploy, the `deploy` skill runs `VISIVO_AUTHORIZE_SOURCE=plugin visivo authorize`.
@@ -82,7 +86,14 @@ The label says only that the authorization started from this plugin.
 Visivo Cloud uses it only to count authorizations. Any tool can set the label, so it gives no access and no benefit.
 The CLI sends it only when telemetry is on.
 
-**Telemetry.** The Visivo CLI collects anonymous usage telemetry, with or without this plugin. [Telemetry](https://docs.visivo.io/topics/telemetry/) lists each field. Run `visivo telemetry off` to stop it.
+**Telemetry.** Visivo collects usage telemetry, with or without this plugin. An event from the CLI or from `visivo serve` has a random machine id. An event from your browser has a random browser id. No event has your email address, a file, a query or a query result.
+
+- The CLI sends one event for each command: the command name, its arguments with each value replaced, the duration and the result.
+- The CLI sends one event the first time it runs on a machine.
+- `visivo serve` sends events for the API requests that it gets, and for the actions that you do in the workspace in your browser. A workspace event can have the name or the title of the object that you open or change, for example the name of a dashboard.
+- The pages that `visivo serve` shows send onboarding events from your browser to `e.visivo.io`. Each has the properties that the PostHog browser library adds, for example the browser and the address of the page on your local server.
+
+[Telemetry](https://docs.visivo.io/topics/telemetry/) describes what Visivo collects. Run `visivo telemetry off` to stop all of it. That command also stops the machine id and the `source` label in the authorize URL.
 
 ## What the plugin does not contain
 

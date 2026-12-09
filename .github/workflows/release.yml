@@ -121,6 +121,13 @@ jobs:
           uv build
           python .github/scripts/check_dist.py dist
 
+      # Before the commit and the tags. The Claude plugin directory reads GitHub's archive of
+      # the released commit and stops at 50 MiB, and the viewer build is most of that archive.
+      - name: Check the size of the repository archive
+        run: |
+          git add -A
+          python .github/scripts/check_archive_size.py "$(git write-tree)"
+
       - name: Commit changes
         uses: EndBug/add-and-commit@v10
         if: ${{ inputs.dryrun == false }}
