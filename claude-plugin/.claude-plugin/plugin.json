@@ -9,6 +9,7 @@
   },
   "homepage": "https://docs.visivo.io/ai/mcp/",
   "repository": "https://github.com/visivo-io/visivo",
+  "license": "GPL-3.0-only",
   "keywords": [
     "visivo",
     "bi",
@@ -17,8 +18,9 @@
     "sql",
     "mcp"
   ],
+  "icon": "./.claude-plugin/icon.png",
   "documentationUrl": "https://docs.visivo.io/ai/mcp/",
-  "supportUrl": "https://github.com/visivo-io/visivo/issues",
+  "supportUrl": "https://visivo.io/contact",
   "privacyPolicyUrl": "https://visivo.io/privacy",
   "termsOfServiceUrl": "https://visivo.io/terms",
   "userConfig": {
