@@ -21,6 +21,18 @@ SKILL_FILES = sorted((PLUGIN / "skills").glob("*/SKILL.md"))
 RESERVED_NAME = re.compile(r"^(claude|anthropic|anthropics|cc-plugin)(-|$)")
 USER_CONFIG_TYPES = {"string", "number", "boolean", "directory", "file"}
 TOOL_VERBS = ("list", "get", "validate", "write", "check", "read", "recommend")
+TOOL_NAME = r"`((?:%s|start|create|import)_[a-z_]+)`" % "|".join(TOOL_VERBS)
+CLOUD_SERVER = "visivo-cloud"
+CLOUD_SKILL = "cloud-projects"
+CLOUD_ONLY_TOOLS = {
+    "list_projects",
+    "get_project",
+    "list_branches",
+    "start_edit",
+    "create_branch",
+    "create_project",
+    "import_rows",
+}
 
 
 def _manifest():
@@ -91,10 +103,24 @@ def test_mcp_server_reads_a_declared_user_config_option():
     servers = _servers()
     declared = set(_manifest()["userConfig"])
 
-    assert set(servers) == {"visivo"}
+    assert set(servers) == {"visivo", CLOUD_SERVER}
     assert servers["visivo"]["type"] == "http"
     referenced = re.findall(r"\$\{user_config\.(\w+)\}", servers["visivo"]["url"])
     assert referenced and set(referenced) <= declared
+
+
+def test_cloud_server_has_a_fixed_https_url_that_the_docs_give():
+    cloud = _servers()[CLOUD_SERVER]
+    docs = (REPO / "mkdocs" / "ai" / "mcp.md").read_text()
+
+    assert cloud == {"type": "http", "url": "https://app.visivo.io/api/mcp/"}
+    assert "${" not in cloud["url"]
+    assert f"claude mcp add --transport http visivo {cloud['url']}\n" in docs
+
+
+def test_no_server_starts_a_command():
+    for name, server in _servers().items():
+        assert set(server) == {"type", "url"}, name
 
 
 def test_default_server_url_is_the_local_mcp_route():
@@ -119,7 +145,12 @@ def test_marketplace_lists_the_plugin_directory():
 
 
 def test_each_skill_has_a_name_and_a_description():
-    assert [path.parent.name for path in SKILL_FILES] == ["deploy", "mcp-drafts", "project-files"]
+    assert [path.parent.name for path in SKILL_FILES] == [
+        CLOUD_SKILL,
+        "deploy",
+        "mcp-drafts",
+        "project-files",
+    ]
     for path in SKILL_FILES:
         front, body = _skill(path)
         assert front["name"] == path.parent.name
@@ -129,11 +160,57 @@ def test_each_skill_has_a_name_and_a_description():
 
 def test_skills_name_only_mcp_tools_that_exist():
     known = set(tool_names())
-    pattern = r"`((?:%s)_[a-z_]+)`" % "|".join(TOOL_VERBS)
-    named = set(re.findall(pattern, _all_skill_text()))
+    named = set(re.findall(TOOL_NAME, _all_skill_text()))
 
     assert {"read_skill", "get_schema", "check_runs", "list_sources", "list_models"} <= named
-    assert named <= known, sorted(named - known)
+    assert not CLOUD_ONLY_TOOLS & known
+    assert named <= known | CLOUD_ONLY_TOOLS, sorted(named - known - CLOUD_ONLY_TOOLS)
+
+
+def test_only_the_cloud_skill_names_the_cloud_only_tools():
+    for path in SKILL_FILES:
+        named = set(re.findall(TOOL_NAME, path.read_text())) & CLOUD_ONLY_TOOLS
+        if path.parent.name == CLOUD_SKILL:
+            assert named == CLOUD_ONLY_TOOLS, sorted(CLOUD_ONLY_TOOLS - named)
+        else:
+            assert not named, f"{path.parent.name} names {sorted(named)}"
+
+
+def test_cloud_skill_names_the_cloud_server_and_leaves_the_commit_to_a_person():
+    front, body = _skill(PLUGIN / "skills" / CLOUD_SKILL / "SKILL.md")
+    servers = _servers()
+
+    assert f"`{CLOUD_SERVER}`" in body
+    assert f"`{servers[CLOUD_SERVER]['url']}`" in body
+    assert f"`plugin:visivo:{CLOUD_SERVER}`" in body
+    assert "has no tool that commits, merges, deploys or deletes" in body
+    assert "Visivo Cloud" in front["description"]
+    assert not re.search(r"(?m)^\d+\. Run `/(mcp|plugin)", body)
+
+
+def test_local_skills_send_a_cloud_project_to_the_cloud_skill():
+    for name in ("mcp-drafts", "project-files"):
+        _, body = _skill(PLUGIN / "skills" / name / "SKILL.md")
+        assert f"`{CLOUD_SKILL}`" in body, name
+
+
+def test_readme_discloses_the_cloud_server_and_its_writes():
+    readme = (PLUGIN / "README.md").read_text()
+    cloud = _servers()[CLOUD_SERVER]
+
+    assert f"`{cloud['url']}`" in readme
+    assert f"`plugin:visivo:{CLOUD_SERVER}`" in readme
+    for disclosed in (
+        "OAuth",
+        "create a project",
+        "CSV file",
+        "Query results go to Claude",
+        "keeps the request and the result as a job record",
+        "counts each call for product analytics",
+        "does not include the arguments or the result",
+    ):
+        assert disclosed in readme, disclosed
+    assert "has no tool that commits, merges, deploys or deletes" in readme
 
 
 def test_skills_name_only_packaged_skills_that_exist():
