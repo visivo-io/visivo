@@ -3,6 +3,10 @@
     "visivo": {
       "type": "http",
       "url": "${user_config.server_url}"
+    },
+    "visivo-cloud": {
+      "type": "http",
+      "url": "https://app.visivo.io/api/mcp/"
     }
   }
 }

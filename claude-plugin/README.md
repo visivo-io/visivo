@@ -1,7 +1,7 @@
-# Visivo plugin for Claude Code
+# Visivo plugin for Claude
 
-This plugin lets Claude Code build and change a [Visivo](https://visivo.io) project.
-It gives Claude Code three skills and a connection to the local Visivo MCP server.
+This plugin lets Claude build and change a [Visivo](https://visivo.io) project.
+It gives Claude four skills and two MCP connections: your local Visivo server and Visivo Cloud.
 
 ## What the plugin contains
 
@@ -10,9 +10,20 @@ It gives Claude Code three skills and a connection to the local Visivo MCP serve
 | `project-files` skill | Edits the project YAML and runs `visivo compile`, `visivo run`, `visivo test` and `visivo serve`. |
 | `mcp-drafts` skill | Uses the MCP tools to read the project and write drafts that you review in the browser. |
 | `deploy` skill | Runs `visivo authorize` and `visivo deploy`. Claude uses it only when you ask for a deploy. |
+| `cloud-projects` skill | Uses the Visivo Cloud MCP tools to read the projects in your account and write drafts that you review in Visivo Cloud. |
 | `visivo` MCP server | Connects to the HTTP MCP endpoint of your running `visivo serve`. |
+| `visivo-cloud` MCP server | Connects to Visivo Cloud at `https://app.visivo.io/api/mcp/`. You sign in before it works. |
 
-The plugin does not install Visivo. [Install Visivo](https://docs.visivo.io/installation/) first.
+The plugin does not install Visivo. For a local project, [install Visivo](https://docs.visivo.io/installation/) first.
+For a project in Visivo Cloud, you need only a Visivo Cloud account.
+
+## Where each part works
+
+| Part | Claude Code | Cowork | Claude on the web, desktop and mobile |
+| --- | --- | --- | --- |
+| `cloud-projects` skill and `visivo-cloud` server | Yes. Sign in with `/mcp`. | Yes. Connect it under **Connectors** on the plugin page. | Yes. Connect it under **Connectors** on the plugin page. |
+| `project-files` and `deploy` skills | Yes | Only in a session that can run the `visivo` CLI | No. These skills need a shell. |
+| `mcp-drafts` skill and `visivo` server | Yes | Only if the session can reach the default address. Cowork does not ask for a different address. | No. Claude ignores a server address that you configure. |
 
 ## Install
 
@@ -26,7 +37,7 @@ claude plugin install visivo@visivo
 `--sparse` downloads only the plugin directories and the files at the top level of the repository, about 3 MB.
 Without it, the command downloads all files of the Visivo repository, more than 150 MB.
 
-## Connect the MCP server
+## Connect the local MCP server
 
 1. Run `visivo serve` in your project directory. Keep it running.
 2. Start Claude Code in the same directory.
@@ -38,12 +49,39 @@ The local endpoint has no authorization. Keep the server on a machine that you t
 
 The skills also work when no server runs. Claude then edits the YAML files and runs the CLI.
 
-## Two ways to change a project
+## Connect Visivo Cloud
+
+The `visivo-cloud` server is the Visivo Cloud MCP endpoint, `https://app.visivo.io/api/mcp/`.
+It needs a [Visivo Cloud](https://app.visivo.io) account.
+
+1. In Claude Code, run `/mcp`, select `plugin:visivo:visivo-cloud` and authenticate.
+   In Cowork and in Claude on the web, connect it under **Connectors** on the plugin page.
+2. Your browser opens Visivo Cloud. Sign in and approve the connection.
+
+The connection uses OAuth. The plugin holds no key, and you put no key in a file.
+Until you sign in, Claude sends no project data to Visivo Cloud. Claude Code contacts the address when a session starts, to see if the server needs sign-in.
+
+### What the Visivo Cloud connection can do
+
+The connection acts as you. It reaches only the accounts and projects that you can reach, with your role.
+When Claude calls a tool, the tool arguments go to Visivo Cloud, and the result comes back to Claude.
+
+- **Read.** It lists your projects and branches. It reads project objects, build status and theme.
+- **Query.** It runs queries on the sources of a project, profiles columns and takes a screenshot of a dashboard. Query results go to Claude.
+- **Write drafts.** It opens your draft of a project and writes objects to the draft. A write can start a build of the draft.
+- **Create.** It can create a branch, create a project, and store a small table that you give Claude as a CSV file and a source in a draft.
+
+It has no tool that commits, merges, deploys or deletes. You review each draft in Visivo Cloud and commit it there.
+Visivo Cloud keeps a record of tool calls. The [privacy policy](https://visivo.io/privacy) says what Visivo stores.
+To disconnect in Claude Code, run `/mcp`, select the server and clear the authentication. In Cowork and on the web, disconnect it under **Connectors**.
+
+## Three ways to change a project
 
 - **Files.** Claude edits your YAML files. You see each change in your editor and in `git diff`.
-- **Drafts.** Claude writes through the MCP tools. Each write is a draft that you commit or discard in the workspace at http://localhost:8000.
+- **Local drafts.** Claude writes through the local MCP tools. Each write is a draft that you commit or discard in the workspace at http://localhost:8000.
+- **Cloud drafts.** Claude writes through the Visivo Cloud MCP tools. Each write goes to your draft of a cloud project, which you commit in Visivo Cloud.
 
-Tell Claude which way you want. The skills tell Claude not to use the two ways on the same object in one task.
+Tell Claude which way you want. The skills tell Claude not to use two ways on the same object in one task.
 
 ## Deploy and the `source` label
 
@@ -56,7 +94,6 @@ The CLI sends it only when telemetry is on. Run `visivo telemetry off` to stop i
 ## What the plugin does not contain
 
 - **A stdio MCP server.** A `visivo mcp` stdio command is in review and is not in a release. This plugin uses the HTTP endpoint, which is in each current release.
-- **A Visivo Cloud MCP server.** This plugin connects only to your local server.
 
 ## Develop the plugin
 

@@ -7,6 +7,11 @@ description: Uses the local Visivo MCP server to read a project and write drafts
 
 The plugin connects Claude Code to the MCP endpoint of a running `visivo serve`.
 The default address is `http://localhost:8000/api/mcp/`.
+This server is the `visivo` server. It works on the project directory on this computer.
+
+The plugin also connects the `visivo-cloud` server, which works on projects in Visivo Cloud.
+The two servers have tools with the same names. In Claude Code, the server name is a part of each tool name.
+Use this skill and the `visivo` server for a local project. Use the `cloud-projects` skill for a project in Visivo Cloud.
 
 ## Connect
 
@@ -30,7 +35,7 @@ If the server does not connect after that, continue with the `project-files` ski
 
 An MCP write makes a draft. A draft is a change that the server holds and that no YAML file has yet.
 A person reviews each draft in the workspace at http://localhost:8000 and then commits it or discards it.
-The MCP server has no tool that commits, deploys or deletes.
+The local MCP server has no tool that commits, deploys or deletes.
 
 The server instructions say that you cannot commit, deploy or delete. That rule is about the MCP tools.
 In Claude Code you can also edit files and run the CLI. These rules decide which applies:
