@@ -34,6 +34,7 @@ READ_PREFIXES = (
 )
 READ_NAMES = frozenset({"query_source", "read_skill"})
 HINTS = ("readOnlyHint", "destructiveHint", "openWorldHint")
+MAX_TOOL_NAME = 64
 
 
 def reads_by_name(name):
@@ -139,6 +140,10 @@ def check(case, status, body, registry_tool_names):
         for tool in result.get("tools", []):
             if not tool.get("description"):
                 problems.append(f"{where}: {tool.get('name')} has no description")
+            if len(tool.get("name") or "") > MAX_TOOL_NAME:
+                problems.append(
+                    f"{where}: {tool.get('name')} is longer than {MAX_TOOL_NAME} characters"
+                )
             schema = tool.get("inputSchema") or {}
             if schema.get("type") != "object":
                 problems.append(f"{where}: {tool.get('name')} schema is not an object")

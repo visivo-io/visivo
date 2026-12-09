@@ -139,6 +139,28 @@ class TestTheAnnotationCheckRefuses:
         assert check(case, 200, body, set()) == [f"{case['name']}: get_bare has no annotations"]
 
 
+class TestToolNamesFitAClient:
+    """Clients and connector directories take a tool name of at most 64 characters."""
+
+    CASE = next(c for c in CASES if c["expect"].get("tools_are_well_formed"))
+
+    def _problems(self, name):
+        tool = {"name": name, "description": "x", "inputSchema": {"type": "object"}}
+        body = {"jsonrpc": "2.0", "id": 1, "result": {"tools": [tool]}}
+        return check(self.CASE, 200, body, set())
+
+    def test_a_name_of_64_characters_passes(self):
+        assert self._problems("g" * 64) == []
+
+    def test_a_name_of_65_characters_fails(self):
+        name = "g" * 65
+
+        assert self._problems(name) == [f"{self.CASE['name']}: {name} is longer than 64 characters"]
+
+    def test_every_registry_name_fits(self):
+        assert [name for name in TOOLS if len(name) > 64] == []
+
+
 class TestNamesTellReadsFromWrites:
     @pytest.mark.parametrize("name", ["list_models", "get_run", "query_source", "read_skill"])
     def test_read_style(self, name):
