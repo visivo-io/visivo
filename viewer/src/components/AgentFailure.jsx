@@ -1,7 +1,13 @@
 import React, { useId, useState } from 'react';
 import { describeAgentFailure } from '../utils/agentFailureCopy';
 
-const AgentFailure = ({ error, context = 'turn', className = '', testId = 'agent-failure' }) => {
+const AgentFailure = ({
+  error,
+  context = 'turn',
+  className = '',
+  testId = 'agent-failure',
+  action = null,
+}) => {
   const [open, setOpen] = useState(false);
   const detailsId = useId();
   const failure = describeAgentFailure(error, context);
@@ -16,6 +22,16 @@ const AgentFailure = ({ error, context = 'turn', className = '', testId = 'agent
     >
       <p className="font-medium">{failure.headline}</p>
       <p className="mt-1">{failure.hint}</p>
+      {action && (
+        <button
+          type="button"
+          onClick={action.onClick}
+          className="mr-3 mt-2 rounded-md bg-white px-3 py-1 text-xs font-medium text-highlight-900 border border-highlight-200 hover:bg-highlight-100"
+          data-testid={`${testId}-action`}
+        >
+          {action.label}
+        </button>
+      )}
       {hasDetails && (
         <>
           <button

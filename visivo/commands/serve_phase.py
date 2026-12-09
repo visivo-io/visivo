@@ -44,6 +44,12 @@ def serve_phase(
     )
     server = None  # Will be set later
 
+    from visivo.agent.sessions import SessionManager
+
+    SessionManager.instance().use_directory(
+        os.path.join(working_dir or os.getcwd(), ".visivo", "agent")
+    )
+
     def on_project_change(one_shot=False):
         def emit_project_changed(dropped_drafts):
             if app.hot_reload_server:
@@ -186,6 +192,7 @@ def serve_phase(
 
     # Pass the server reference to the Flask app so it can control the file watcher
     app.hot_reload_server = server
+    server.project_app = app
 
     # A signal, not the action: the viewer refetches the log, so a dropped
     # emit costs a late update rather than a missing entry.

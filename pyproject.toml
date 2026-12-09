@@ -1,6 +1,6 @@
 [project]
 name = "visivo"
-version = "2.3.3"
+version = "2.3.4"
 description = "Visivo CLI for BI and visualizations as code"
 authors = [
     {name = "Visivo People"}

@@ -45,3 +45,14 @@ describe('AgentFailure', () => {
     expect(screen.getByTestId('x-toggle')).toBeInTheDocument();
   });
 });
+
+describe('an action', () => {
+  it('is offered as a button when given', async () => {
+    const onClick = jest.fn();
+    render(<AgentFailure error="boom" action={{ label: 'Try this', onClick }} />);
+
+    screen.getByRole('button', { name: 'Try this' }).click();
+
+    expect(onClick).toHaveBeenCalled();
+  });
+});

@@ -197,7 +197,7 @@ const LocalRouter = createBrowserRouter(
         />
         <Route
           id="agent"
-          path="/agent"
+          path="/agent/:conversationId?"
           element={<AgentView />}
           handle={{
             crumb: () => <BreadcrumbLink to="/agent">Agent</BreadcrumbLink>,

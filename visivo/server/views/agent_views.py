@@ -20,13 +20,16 @@ from flask import Response, jsonify, request, send_from_directory
 
 from visivo.agent.model_config import AgentNotConfigured, resolve
 from visivo.agent.runner import start
-from visivo.agent.sessions import SessionManager
+from visivo.agent.sessions import SessionManager, clean_title, page_size
 from visivo.logger.logger import Logger
 
 # One at a time. Two loops editing the same draft tier would interleave writes
 # to the same objects with no way to tell whose was whose, and the user is
 # watching one conversation.
 ALREADY_RUNNING = "agent_in_progress"
+ALREADY_RUNNING_MESSAGE = (
+    "The agent is already working on this project. Wait for it to finish, or stop it."
+)
 SESSION_GONE = "agent_session_gone"
 
 
@@ -36,7 +39,14 @@ def register_agent_views(app, flask_app):
     @app.route("/api/agent/", methods=["GET"])
     @app.route("/api/projects/<project_id>/agent/", methods=["GET"])
     def list_agent_sessions(project_id=None):
-        return jsonify({"sessions": sessions.list()})
+        query = (request.args.get("q") or "").strip()
+        return jsonify(
+            sessions.page(
+                query=query or None,
+                cursor=request.args.get("cursor"),
+                limit=page_size(request.args.get("limit")),
+            )
+        )
 
     @app.route("/api/agent/captures/<capture_id>.png", methods=["GET"])
     @app.route("/api/projects/<project_id>/agent/captures/<capture_id>.png", methods=["GET"])
@@ -69,7 +79,16 @@ def register_agent_views(app, flask_app):
 
         active = sessions.active()
         if active:
-            return jsonify({"action": ALREADY_RUNNING, "session": active[0].to_dict()}), 409
+            return (
+                jsonify(
+                    {
+                        "action": ALREADY_RUNNING,
+                        "error": ALREADY_RUNNING_MESSAGE,
+                        "session": active[0].to_dict(with_transcript=False),
+                    }
+                ),
+                409,
+            )
 
         # Continuing a conversation, or starting one. The id comes back from
         # the first turn; without it every prompt would begin from nothing.
@@ -105,7 +124,13 @@ def register_agent_views(app, flask_app):
         for name, value in overlay.items():
             os.environ.setdefault(name, value)
 
-        session = start(flask_app, prompt, model, session_id=continuing)
+        session = start(
+            flask_app,
+            prompt,
+            model,
+            session_id=continuing,
+            started_on=body.get("started_on"),
+        )
         if session is None:
             # Evicted between the check above and here. Vanishingly unlikely,
             # and still not something to answer by starting a conversation the
@@ -130,6 +155,24 @@ def register_agent_views(app, flask_app):
         if session is None:
             return jsonify({"error": "Session not found"}), 404
         return jsonify(session.to_dict())
+
+    @app.route("/api/agent/<session_id>/", methods=["PATCH"])
+    @app.route("/api/projects/<project_id>/agent/<session_id>/", methods=["PATCH"])
+    def rename_agent_session(session_id, project_id=None):
+        title = clean_title((request.get_json(silent=True) or {}).get("title"))
+        if title is None:
+            return jsonify({"error": "A title is required."}), 400
+        session = sessions.rename(session_id, title)
+        if session is None:
+            return jsonify({"error": "Session not found"}), 404
+        return jsonify(session.to_dict(with_transcript=False))
+
+    @app.route("/api/agent/<session_id>/", methods=["DELETE"])
+    @app.route("/api/projects/<project_id>/agent/<session_id>/", methods=["DELETE"])
+    def delete_agent_session(session_id, project_id=None):
+        if not sessions.delete(session_id):
+            return jsonify({"error": "Session not found"}), 404
+        return Response(status=204)
 
     @app.route("/api/agent/<session_id>/cancel/", methods=["POST"])
     @app.route("/api/projects/<project_id>/agent/<session_id>/cancel/", methods=["POST"])

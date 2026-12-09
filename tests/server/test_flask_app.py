@@ -2,6 +2,7 @@ import hashlib
 import io
 from pathlib import Path
 import tempfile
+import time
 from unittest import mock
 from unittest.mock import MagicMock, patch
 from urllib.parse import urlencode
@@ -505,6 +506,15 @@ def test_create_cloud_branch_missing_name(client):
     assert data["message"] == "Name is required"
 
 
+def _wait_for_deploy(client, deploy_id, timeout=5):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if client.get(f"/api/cloud/job/status/{deploy_id}/").get_json()["status"] == 201:
+            return
+        time.sleep(0.01)
+    raise AssertionError("deploy thread did not finish")
+
+
 def test_cloud_deploy_success(client):
     with patch("visivo.commands.deploy_phase.deploy_phase") as mock_deploy_phase:
         response = client.post("/api/cloud/deploy/", json={"name": "pre-test"})
@@ -512,6 +522,7 @@ def test_cloud_deploy_success(client):
         data = response.get_json()
         assert response.status_code == 200
         assert data["message"] == "Deployment initiated successfully"
+        _wait_for_deploy(client, data["deploy_id"])
         mock_deploy_phase.assert_called_once()
         assert mock_deploy_phase.call_args.kwargs["branch"] == "pre-test"
 

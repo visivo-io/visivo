@@ -28,6 +28,7 @@ import createWorkspaceSlice from './workspaceStore';
 import createWorkspaceExplorationsSlice from './workspaceExplorationsStore';
 import createWorkspaceErdLayoutSlice from './workspaceErdLayoutStore';
 import createLibraryPrefsSlice from './libraryPrefsStore';
+import createAgentSlice from './agentStore';
 
 // Re-export ObjectStatus for convenience
 export { ObjectStatus };
@@ -50,6 +51,7 @@ const useStore = create(
     ...createCommitSlice(...a),
     ...createBranchingSlice(...a),
     ...createRunSlice(...a),
+    ...createAgentSlice(...a),
     ...createDefaultsSlice(...a),
     ...createThemeSlice(...a),
     ...createDashboardSlice(...a),

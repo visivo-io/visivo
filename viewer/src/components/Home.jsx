@@ -24,7 +24,7 @@ const Home = () => {
   const location = useLocation();
   const isRoot = location.pathname === '/';
   // The agent guides onboarding itself there, so the checklist would compete.
-  const isAgent = location.pathname === '/agent';
+  const isAgent = location.pathname === '/agent' || location.pathname.startsWith('/agent/');
   const isProject = location.pathname.startsWith('/project');
   const [isDeployOpen, setIsDeployOpen] = useState(false);
   // One idea of "authorized", shared with the Agent tab and the deploy modal.
