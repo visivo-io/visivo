@@ -12,6 +12,7 @@ import { useViewerNavigate } from '../hooks/useViewerNavigate';
 import { useConversationRoute } from './agent/useConversationRoute';
 import ConversationList from './agent/ConversationList';
 import { useContainerWidth } from './agent/useContainerWidth';
+import { AgentEmbedContext } from './agent/embeds/AgentEmbedContext';
 import {
   FIRST_SESSION_PARAM,
   firstSessionPending,
@@ -88,6 +89,17 @@ const CONVERSATIONS_PAGE = { label: 'Conversations', path: '/agent' };
 // column at the side of the app.
 export const NARROW_WIDTH = 720;
 
+// What a reply may show in place. Wide, every kind of object. Narrow, only
+// what costs no query: a run's state and a dashboard's picture.
+const MAX_LIVE_CARDS = 6;
+const WIDE_CARDS = new Set(['chart', 'table', 'insight', 'model', 'dashboard', 'run']);
+const NARROW_CARDS = new Set(['dashboard', 'run']);
+
+export const embedPolicy = narrow => {
+  const kinds = narrow ? NARROW_CARDS : WIDE_CARDS;
+  return { embed: ref => kinds.has(ref.type), maxLive: MAX_LIVE_CARDS, exclude: [] };
+};
+
 /**
  * The Conversations page: the person's conversations on this project beside
  * the open one. The layout follows the page's own width, not the window's, so
@@ -119,6 +131,7 @@ const AgentView = ({ layout } = {}) => {
   const width = useContainerWidth(page);
   const narrow = layout ? layout === 'narrow' : width < NARROW_WIDTH;
   const [showList, setShowList] = useState(false);
+  const cards = useMemo(() => embedPolicy(narrow), [narrow]);
   useEffect(() => setShowList(false), [conversationId]);
 
   const act = async work => {
@@ -216,15 +229,17 @@ const AgentView = ({ layout } = {}) => {
       )}
       {firstSource && <FirstSession source={firstSource} />}
       {external.length > 0 && <ExternalCalls actions={external} />}
-      <AgentPrompt
-        autoSend={autoSend}
-        onAutoSent={markFirstSessionStarted}
-        ready={ready}
-        startedOn={CONVERSATIONS_PAGE}
-        onConversationStarted={onConversationStarted}
-        onStartNew={startNew}
-        onOpenConversation={openConversation}
-      />
+      <AgentEmbedContext.Provider value={cards}>
+        <AgentPrompt
+          autoSend={autoSend}
+          onAutoSent={markFirstSessionStarted}
+          ready={ready}
+          startedOn={CONVERSATIONS_PAGE}
+          onConversationStarted={onConversationStarted}
+          onStartNew={startNew}
+          onOpenConversation={openConversation}
+        />
+      </AgentEmbedContext.Provider>
       {canDeliver(topic) && <AgentOwnClient />}
     </div>
   );

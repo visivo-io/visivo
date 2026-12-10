@@ -6,6 +6,15 @@ import { isActiveAgentSession } from '../stores/agentStore';
 import AgentToolCalls, { ActionRow } from './AgentToolCalls';
 import AgentReply from './AgentReply';
 import AgentObjectLink from './AgentObjectLink';
+import EmbedCard from './agent/embeds/EmbedCard';
+import { EMBED_BODIES } from './agent/embeds/embedBodies';
+import {
+  TurnEmbedsContext,
+  embeddable,
+  refKey,
+  useEmbedPolicy,
+  useTurnEmbeds,
+} from './agent/embeds/AgentEmbedContext';
 import { subscribe } from '../events/eventSource';
 import { AGENT_ACTIVITY } from '../events/topics';
 import AgentAuthorize from './AgentAuthorize';
@@ -395,11 +404,16 @@ const RUN_STATE_TEXT = {
   cancelled: 'Run cancelled',
 };
 
-/** The run a turn started, and how it ended when the turn did. */
+/** The run a turn started: a card where the page allows one, else a pill and how it ended. */
 function TimelineRun({ run }) {
+  const allowed = useTurnEmbeds();
+  const object = { type: 'run', name: run.id };
+  if (allowed.has(refKey(object))) {
+    return <EmbedCard object={object} label="This turn's run" {...EMBED_BODIES.run} />;
+  }
   return (
     <div className="my-1 flex items-center gap-2 text-xs text-gray-500" data-testid="agent-timeline-run">
-      <AgentObjectLink object={{ type: 'run', name: run.id }} />
+      <AgentObjectLink object={object} />
       <span>{RUN_STATE_TEXT[run.state] || 'Run started'}</span>
     </div>
   );
@@ -434,39 +448,56 @@ export function AgentTimeline({ items, live = true }) {
   );
 }
 
+/** A turn's block references and runs, in the order they appear. */
+const turnRefs = entry => [
+  ...(entry.refs || []),
+  ...(entry.items || [])
+    .filter(item => item.kind === 'run' && item.run?.id)
+    .map(item => ({ type: 'run', name: item.run.id, block: true })),
+];
+
+/** One turn of the conversation, with the cards the page allows for it. */
+function Turn({ entry }) {
+  const policy = useEmbedPolicy();
+  return (
+    <TurnEmbedsContext.Provider value={embeddable(turnRefs(entry), policy)}>
+      <div
+        className={
+          entry.role === 'user'
+            ? 'rounded-md bg-gray-100 p-3 text-sm text-gray-900'
+            : 'rounded-md bg-gray-50 p-3 text-sm text-gray-800'
+        }
+        data-testid={`agent-turn-${entry.role}`}
+      >
+        <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-400">
+          {entry.role === 'user' ? 'You' : 'Agent'}
+        </div>
+        {/* Above the answer, so a turn reads as ask -> work -> result. An
+            answer with no visible work is what made the agent look like it
+            had done nothing. */}
+        {entry.role === 'agent' && entry.items?.length ? (
+          <AgentTimeline items={entry.items} live={Boolean(entry.pending)} />
+        ) : (
+          <>
+            <AgentToolCalls actions={entry.actions} />
+            {entry.role === 'user' ? (
+              <p className="whitespace-pre-wrap">{entry.text}</p>
+            ) : (
+              <AgentReply text={entry.text} data-testid="agent-reply" />
+            )}
+          </>
+        )}
+      </div>
+    </TurnEmbedsContext.Provider>
+  );
+}
+
 /** What was said, oldest first — the shape a conversation is read in. */
 export function Transcript({ entries, running }) {
   return (
     <div className="space-y-2" data-testid="agent-transcript">
       {entries.map((entry, index) => (
-        <div
-          key={index}
-          className={
-            entry.role === 'user'
-              ? 'rounded-md bg-gray-100 p-3 text-sm text-gray-900'
-              : 'rounded-md bg-gray-50 p-3 text-sm text-gray-800'
-          }
-          data-testid={`agent-turn-${entry.role}`}
-        >
-          <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-400">
-            {entry.role === 'user' ? 'You' : 'Agent'}
-          </div>
-          {/* Above the answer, so a turn reads as ask -> work -> result. An
-              answer with no visible work is what made the agent look like it
-              had done nothing. */}
-          {entry.role === 'agent' && entry.items?.length ? (
-            <AgentTimeline items={entry.items} live={Boolean(entry.pending)} />
-          ) : (
-            <>
-              <AgentToolCalls actions={entry.actions} />
-              {entry.role === 'user' ? (
-                <p className="whitespace-pre-wrap">{entry.text}</p>
-              ) : (
-                <AgentReply text={entry.text} data-testid="agent-reply" />
-              )}
-            </>
-          )}
-        </div>
+        <Turn key={index} entry={entry} />
       ))}
       {running && !entries.some(entry => entry.pending) && (
         <div className="px-3 text-sm text-gray-400" data-testid="agent-thinking">
