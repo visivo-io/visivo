@@ -1023,3 +1023,20 @@ class TestADuckLakeDatabaseReachesEveryWriter:
         )
         assert not [secret[i : i + 8] for i in range(len(secret) - 7) if secret[i : i + 8] in text]
         assert integration_app.source_manager.get("lake") is None
+
+
+class TestWriteExamples:
+    """The examples in the write_* descriptions are what an agent copies first,
+    so each must validate as the type it documents."""
+
+    @pytest.mark.parametrize("type_key", ["insights", "charts"])
+    def test_each_example_is_a_valid_config(self, integration_app, type_key):
+        from visivo.agent.tools import WRITE_EXAMPLES, _manager
+
+        _manager(integration_app, type_key).validate_object(WRITE_EXAMPLES[type_key])
+
+    def test_the_example_reaches_the_write_tool(self):
+        from visivo.agent.tools import TOOLS
+
+        assert '"insights": ["${ref(revenue_by_month)}"]' in TOOLS["write_chart"].description
+        assert "?{ sum(${ref(orders).amount}) }" in TOOLS["write_insight"].description

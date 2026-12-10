@@ -42,6 +42,25 @@ class TestDescribeSource:
 
         assert second["tables"] == first["tables"]
 
+    def test_each_table_says_how_to_query_it(self, integration_app):
+        source = _source(integration_app)
+        described = call(integration_app, "describe_source", {"name": source.name})
+        table = next(t for t in described["tables"] if t["name"].endswith("test_table"))
+
+        result = call(
+            integration_app,
+            "query_source",
+            {"source": source.name, "sql": f"SELECT COUNT(*) AS n FROM {table['query_as']}"},
+        )
+
+        assert result["row_count"] == 1
+
+    def test_a_catalog_qualified_key_drops_the_catalog(self):
+        assert (
+            data_tools.query_reference("sales_orders_2025.main.sales_orders", "duckdb")
+            == '"main"."sales_orders"'
+        )
+
     def test_it_never_runs_seeds(self, integration_app, monkeypatch):
         """run_source_schema_action runs each seed's shell command before it
         introspects; a read-only tool must not go through it."""

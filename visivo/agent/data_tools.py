@@ -624,6 +624,17 @@ def _stored_schema(app, source, refresh=False):
     return stored, run_id
 
 
+def query_reference(name, dialect):
+    """How to name a described table in SQL on its own source.
+
+    The schema key carries the catalog (`file.main.orders`); quoting that whole
+    key as one identifier names nothing, and the connection is already in the
+    catalog, so the reference is schema and table only.
+    """
+    parsed = exp.to_table(name, dialect=dialect)
+    return exp.table_(parsed.name, db=parsed.db or None, quoted=True).sql(dialect=dialect)
+
+
 def _describe_source_handler(app, arguments):
     source = _source_argument(app, arguments, key="name")
     missing = missing_database_file_warning(app, source)
@@ -648,9 +659,11 @@ def _describe_source_handler(app, arguments):
             )
         names = [match]
     truncated = len(names) > MAX_TABLES
+    dialect = source.get_sqlglot_dialect()
     listed = [
         {
             "name": name,
+            "query_as": query_reference(name, dialect),
             "columns": [
                 {"name": col, "type": info.get("type")}
                 for col, info in (tables[name].get("columns") or {}).items()
@@ -663,7 +676,7 @@ def _describe_source_handler(app, arguments):
         "note": DATA_NOTICE,
         "source": source.name,
         "type": source.type,
-        "dialect": source.get_sqlglot_dialect(),
+        "dialect": dialect,
         "schema_from": run_id,
         "total_tables": len(tables),
         "tables": listed,
@@ -824,7 +837,8 @@ DATA_TOOLS = {
             "to see one table. Pass 'refresh': true to read the schema from the "
             "database again, for example after tables were added or changed. "
             "Call this before writing a model so column names come from the "
-            "database rather than a guess."
+            "database rather than a guess. Each table's 'query_as' is how to name "
+            "it in query_source and model SQL."
         ),
         input_schema={
             "type": "object",

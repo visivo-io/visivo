@@ -160,6 +160,21 @@ class TestItDoesNotStopOnAPlan:
         agent = build_agent(integration_app, _model(promises, promises))
         assert agent.run_sync("go").output == "Next, I'll build the table."
 
+    def test_a_question_the_user_asked_for_ends_the_turn(self, integration_app):
+        question = "Which of these should the dashboard answer? Then I'll build it from your pick?"
+
+        def asks(messages, info: AgentInfo):
+            return ModelResponse(parts=[TextPart(question)])
+
+        agent = build_agent(integration_app, _model(asks))
+        assert agent.run_sync("ask me what I want, then build it").output == question
+        assert log().recent() == []
+
+    def test_the_prompt_tells_it_to_stop_at_a_requested_question(self):
+        from visivo.agent.loop import INSTRUCTIONS
+
+        assert "end the turn with" in INSTRUCTIONS and "the question" in INSTRUCTIONS
+
     def test_a_finished_reply_passes(self, integration_app):
         agent = build_agent(integration_app, _model())
         assert agent.run_sync("go").output == "Done."
@@ -529,13 +544,13 @@ def _builds(*results):
 
 
 def _retry_prompts(messages):
-    from pydantic_ai.messages import RetryPromptPart
+    from pydantic_ai.messages import RetryFeedbackPart, RetryPromptPart
 
     return [
         part.content
         for message in messages
         for part in getattr(message, "parts", [])
-        if isinstance(part, RetryPromptPart)
+        if isinstance(part, (RetryPromptPart, RetryFeedbackPart))
     ]
 
 

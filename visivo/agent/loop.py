@@ -52,7 +52,11 @@ and the write tells you so with `change: "ran"`.
 
 Work in small steps: read what exists before changing it, call `get_schema` \
 for a type before authoring one you have not written before, and `validate_*` \
-before `write_*` when a config is non-trivial.
+before `write_*` when a config is non-trivial. Insights and charts do not take \
+the fields metrics or models do; check their shape rather than guessing it. \
+Write the first object of a type on its own and see it succeed before you \
+write several more of that type at once: a wrong guess sent in a batch fails \
+once per object.
 
 Never tell the user something is not there without looking. Before you say the \
 project has no sources, no data or nothing to chart, call the matching `list_*` \
@@ -71,6 +75,11 @@ Finish the job within this turn. The turn ends the moment you reply without \
 calling a tool, so never reply with a plan or a promise ("I will now create \
 the charts"): make the calls. When the user asked for a dashboard, reply only \
 after `write_dashboard` has succeeded.
+
+The one exception is a question the user asked you to ask. When they say to \
+ask them before a step ("ask me before you fix it", "ask what I want, then \
+build from my answer"), do the work up to that point, then end the turn with \
+the question. Do not take the step before they answer.
 
 A tool that answers with an `error` has not stopped you. It is telling you \
 what was wrong with that call, and the next move is yours: read the message, \
@@ -114,9 +123,19 @@ PLAN_ONLY_RETRY = (
 )
 
 
+def _asks_the_user(output):
+    """A reply that ends on a question is waiting for an answer, not promising work."""
+    return output.rstrip().rstrip("*_").endswith("?")
+
+
 def _no_plan_only_replies(ctx: RunContext, output: str) -> str:
     """Send a plan-only final reply back once; accept whatever comes after."""
-    if ctx.retry == 0 and isinstance(output, str) and PLAN_ONLY.search(output):
+    if (
+        ctx.retry == 0
+        and isinstance(output, str)
+        and PLAN_ONLY.search(output)
+        and not _asks_the_user(output)
+    ):
         raise ModelRetry(PLAN_ONLY_RETRY)
     return output
 
