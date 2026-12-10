@@ -27,12 +27,13 @@ const typeWord = type =>
 
 /**
  * An object from a reply, shown in place: its header, a body that loads once
- * the card is near the screen, and an optional caption under it.
+ * the card is near the screen, and an optional caption under it. A `bare` body
+ * draws its own header.
  *
  * `Body` receives `{ object, onCaption, onMissing }`. It calls `onMissing` when
  * the object is no longer in the project, and the card becomes a pill.
  */
-export default function EmbedCard({ object, label, Body, height = VIZ_HEIGHT }) {
+export default function EmbedCard({ object, label, Body, height = VIZ_HEIGHT, bare = false }) {
   const card = useRef(null);
   const inView = useInView(card);
   const [caption, setCaption] = useState(null);
@@ -68,20 +69,22 @@ export default function EmbedCard({ object, label, Body, height = VIZ_HEIGHT }) 
       className="my-2 overflow-hidden rounded-lg border border-gray-200 bg-white"
       data-testid={`agent-embed-${object.type}`}
     >
-      <figcaption className="flex min-w-0 items-center gap-2 border-b border-gray-100 px-3 py-2 text-xs">
-        {Icon && <Icon className={`shrink-0 ${text}`} sx={{ fontSize: 14 }} />}
-        <b className="min-w-0 flex-1 truncate font-semibold text-gray-900">
-          {label || object.name}
-        </b>
-        <span className="whitespace-nowrap text-gray-500">{typeWord(object.type)}</span>
-        <Link
-          to={viewerPath(refPath(object))}
-          className="inline-flex items-center gap-0.5 whitespace-nowrap text-primary hover:underline"
-        >
-          Open
-          <OpenInNewIcon sx={{ fontSize: 12 }} />
-        </Link>
-      </figcaption>
+      {!bare && (
+        <figcaption className="flex min-w-0 items-center gap-2 border-b border-gray-100 px-3 py-2 text-xs">
+          {Icon && <Icon className={`shrink-0 ${text}`} sx={{ fontSize: 14 }} />}
+          <b className="min-w-0 flex-1 truncate font-semibold text-gray-900">
+            {label || object.name}
+          </b>
+          <span className="whitespace-nowrap text-gray-500">{typeWord(object.type)}</span>
+          <Link
+            to={viewerPath(refPath(object))}
+            className="inline-flex items-center gap-0.5 whitespace-nowrap text-primary hover:underline"
+          >
+            Open
+            <OpenInNewIcon sx={{ fontSize: 12 }} />
+          </Link>
+        </figcaption>
+      )}
       {inView ? (
         <BodyBoundary fallback={failure}>
           <Suspense fallback={placeholder}>
