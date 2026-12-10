@@ -1212,8 +1212,19 @@ def call(app, name, arguments=None):
     if isinstance(result, dict) and result.get("valid") is False:
         action_log().resolve(pending["id"], outcome="error", error=result.get("error"))
     else:
-        action_log().resolve(pending["id"], image_url=_image_url_of(result))
+        action_log().resolve(
+            pending["id"], image_url=_image_url_of(result), obj=_run_of(name, result)
+        )
     return _with_attached_skills(name, result)
+
+
+_RUN_TOOLS = {"get_run": "id", "check_runs": "run_id"}
+
+
+def _run_of(name, result):
+    key = _RUN_TOOLS.get(name)
+    run_id = result.get(key) if key and isinstance(result, dict) else None
+    return {"type": "run", "name": str(run_id)} if run_id else None
 
 
 # --- skills that ride along with a tool's first result ----------------------

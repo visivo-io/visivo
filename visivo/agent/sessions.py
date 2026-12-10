@@ -163,6 +163,7 @@ class Session:
             "actions": list(actions or []),
             "pending": pending,
             "items": list(items or []),
+            "refs": [],
         }
         self.transcript.append(entry)
         return entry
@@ -187,7 +188,7 @@ class Session:
             return self.transcript[-1]
         return None
 
-    def settle(self, text=None, actions=None):
+    def settle(self, text=None, actions=None, items=None, refs=None):
         """Fold in the final answer and stop calling the turn pending.
 
         Called on every exit path, cancellation included.
@@ -199,6 +200,10 @@ class Session:
             entry["text"] = text
         if actions is not None:
             entry["actions"] = list(actions)
+        if items is not None:
+            entry["items"] = list(items)
+        if refs is not None:
+            entry["refs"] = list(refs)
         entry["pending"] = False
         return entry
 
@@ -464,14 +469,15 @@ class SessionManager:
             self._save(session)
             return session
 
-    def remember(self, session_id, history, answer, actions=None):
+    def remember(self, session_id, history, answer, actions=None, items=None, refs=None):
         with self._lock:
             session = self._sessions.get(session_id)
             if session is None:
                 return
             session.history = history
-            if session.settle(answer, actions=actions) is None and answer:
-                session.say("agent", answer, actions=actions)
+            if session.settle(answer, actions=actions, items=items, refs=refs) is None and answer:
+                entry = session.say("agent", answer, actions=actions, items=items)
+                entry["refs"] = list(refs or [])
             self._save(session, with_history=True)
 
     def progress(self, session_id, text=None, actions=None, items=None):

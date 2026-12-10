@@ -16,7 +16,7 @@ import threading
 
 from visivo.agent.actions import attributed_to, log as action_log
 from visivo.agent.loop import MAX_MODEL_REQUESTS, MAX_TOOL_CALLS, build_agent
-from visivo.agent import resilience
+from visivo.agent import references, resilience
 from visivo.agent.resilience import TurnFailed, run_turn, timeline
 from visivo.agent.sessions import SessionManager, SessionState
 from visivo.logger.logger import Logger
@@ -110,14 +110,21 @@ def _execute(app, manager, session_id, prompt, model):
             manager.settle(session_id, actions=action_log().since(mark, session_id=session_id))
             manager.set_state(session_id, SessionState.CANCELLED)
             return
-        answer = str(result.output)
+        actions = action_log().since(mark, session_id=session_id)
+        answer, items, refs = references.check_turn(
+            str(result.output),
+            timeline(result.all_messages(), actions, carried=history),
+            references.exists_in(app),
+        )
         # Persisted BEFORE the state flips, so a poll that sees "succeeded"
         # cannot arrive ahead of the answer it is being told about.
         manager.remember(
             session_id,
             result.all_messages(),
             answer,
-            actions=action_log().since(mark, session_id=session_id),
+            actions=actions,
+            items=items,
+            refs=refs,
         )
         manager.set_state(session_id, SessionState.SUCCEEDED, output=answer)
     except Exception as error:  # noqa: BLE001 — reported to the session, never raised

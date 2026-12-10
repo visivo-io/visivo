@@ -91,7 +91,7 @@ class ActionLog:
         self._notify(action)
         return action
 
-    def resolve(self, action_id, *, outcome="ok", error=None, image_url=None):
+    def resolve(self, action_id, *, outcome="ok", error=None, image_url=None, obj=None):
         """Settle a call recorded as pending, in place, and notify again.
 
         An id that has aged off the bounded end of the log is dropped rather
@@ -104,6 +104,8 @@ class ActionLog:
             action["outcome"] = outcome
             action["error"] = error
             action["image_url"] = image_url
+            if obj is not None:
+                action["object"] = obj
             action["summary"] = _summarise(action["tool"], action["object"], outcome, error)
         self._notify(action)
         return action
