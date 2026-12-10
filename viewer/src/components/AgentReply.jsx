@@ -1,6 +1,9 @@
 import React from 'react';
 import MarkdownRenderer from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import AgentObjectLink from './AgentObjectLink';
+import AgentRefBlock from './agent/AgentRefBlock';
+import { parseRef, urlTransform } from './agent/agentRefs';
 
 const ELEMENTS = {
   p: props => <p className="my-2 first:mt-0 last:mb-0" {...props} />,
@@ -26,16 +29,21 @@ const ELEMENTS = {
       {children}
     </h4>
   ),
-  a: ({ children, ...props }) => (
-    <a
-      className="text-primary underline hover:text-primary-700"
-      target="_blank"
-      rel="noopener noreferrer"
-      {...props}
-    >
-      {children}
-    </a>
-  ),
+  a: ({ children, href, ...props }) => {
+    const ref = parseRef(href);
+    if (ref) return <AgentObjectLink object={ref} label={children} />;
+    return (
+      <a
+        href={href}
+        className="text-primary underline hover:text-primary-700"
+        target="_blank"
+        rel="noopener noreferrer"
+        {...props}
+      >
+        {children}
+      </a>
+    );
+  },
   code: props => <code className="rounded bg-gray-100 px-1 font-mono text-[0.85em]" {...props} />,
   pre: props => (
     <pre
@@ -62,16 +70,37 @@ const withoutNode = Component =>
     return Component(rest);
   };
 
-const COMPONENTS = Object.fromEntries(
-  Object.entries(ELEMENTS).map(([tag, render]) => [tag, withoutNode(render)])
-);
+/** The link a paragraph consists of, when it is only a `visivo:` link. */
+function blockRef(node) {
+  const children = (node?.children || []).filter(
+    child => !(child.type === 'text' && !child.value.trim())
+  );
+  if (children.length !== 1 || children[0].tagName !== 'a') return null;
+  const ref = parseRef(children[0].properties?.href);
+  return ref && { ref, label: children[0].children?.map(child => child.value).join('') };
+}
+
+const COMPONENTS = {
+  ...Object.fromEntries(
+    Object.entries(ELEMENTS).map(([tag, render]) => [tag, withoutNode(render)])
+  ),
+  p: function Paragraph({ node, ...rest }) {
+    const block = blockRef(node);
+    if (block) return <AgentRefBlock object={block.ref} label={block.label} />;
+    return ELEMENTS.p(rest);
+  },
+};
 
 /** The agent's words, as the Markdown the model writes. Raw HTML stays text. */
 export default function AgentReply({ text, ...rest }) {
   if (!text) return null;
   return (
     <div className="break-words" {...rest}>
-      <MarkdownRenderer remarkPlugins={[remarkGfm]} components={COMPONENTS}>
+      <MarkdownRenderer
+        remarkPlugins={[remarkGfm]}
+        components={COMPONENTS}
+        urlTransform={urlTransform}
+      >
         {text}
       </MarkdownRenderer>
     </div>
