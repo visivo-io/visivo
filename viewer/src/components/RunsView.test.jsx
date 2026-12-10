@@ -622,3 +622,26 @@ describe('RunsView header', () => {
     expect(runAll.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
+
+describe('RunsView opens the run named in the URL', () => {
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  test('?run=<id> opens that row', () => {
+    window.history.replaceState(null, '', '/runs?run=r2');
+    mockQueries({
+      runs: [run({ id: 'r1', dag_filter: '+first+' }), run({ id: 'r2', dag_filter: '+second+' })],
+    });
+
+    render(<RunsView />);
+
+    expect(screen.getByRole('button', { expanded: true })).toHaveTextContent('+second+');
+  });
+
+  test('without ?run= no row is open', () => {
+    mockQueries({ runs: [run({ id: 'r1' })] });
+
+    render(<RunsView />);
+
+    expect(screen.getByRole('button', { expanded: false })).toBeInTheDocument();
+  });
+});

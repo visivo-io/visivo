@@ -554,6 +554,45 @@ class TestItBuildsBeforeItReplies:
         assert result.output == "Done."
         assert len(check.calls) == 1
 
+    def test_the_build_is_logged_as_the_turns_run(self, integration_app):
+        from visivo.agent.actions import log
+        from visivo.agent.resilience import timeline
+
+        check = _builds({"settled": True, "ok": True, "state": "succeeded", "run_id": "r9"})
+        agent = build_agent(
+            integration_app, _model(_calls("write_markdown", _MARKDOWN)), build_check=check
+        )
+        mark = log().marker()
+
+        result = agent.run_sync("add notes")
+
+        actions = log().since(mark)
+        assert [a["tool"] for a in actions] == ["write_markdown", "build"]
+        items = timeline(result.all_messages(), actions)
+        assert [item["kind"] for item in items] == ["action", "text", "run"]
+        assert items[0]["action"]["tool"] == "write_markdown"
+        assert items[-1] == {"kind": "run", "run": {"id": "r9", "state": "succeeded"}}
+
+    def test_a_failed_build_is_logged_as_an_error(self, integration_app):
+        from visivo.agent.actions import log
+
+        failed = {"settled": True, "ok": False, "state": "failed", "run_id": "r1", "logs": "boom"}
+        check = _builds(failed, {"settled": True, "ok": True, "state": "succeeded", "run_id": "r2"})
+        model = _model(
+            _calls("write_markdown", _MARKDOWN),
+            lambda messages, info: ModelResponse(parts=[TextPart("Built it.")]),
+            _calls("write_markdown", _MARKDOWN),
+        )
+        mark = log().marker()
+
+        build_agent(integration_app, model, build_check=check).run_sync("add notes")
+
+        builds = [a for a in log().since(mark) if a["tool"] == "build"]
+        assert [(b["object"]["name"], b["outcome"]) for b in builds] == [
+            ("r1", "error"),
+            ("r2", "ok"),
+        ]
+
     def test_a_reply_with_no_write_builds_nothing(self, integration_app):
         check = _builds({"settled": True, "ok": True})
         agent = build_agent(integration_app, _model(_calls("list_models", {})), build_check=check)
