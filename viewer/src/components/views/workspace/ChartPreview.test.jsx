@@ -67,6 +67,27 @@ describe('ChartPreview (VIS-784)', () => {
     expect(passedChart.name).toBe('revenue');
   });
 
+  test('layout overrides replace the matching keys of the saved layout', () => {
+    seed([
+      {
+        name: 'revenue',
+        config: { insights: [], layout: { title: { text: 'Rev' }, margin: { t: 40, b: 80 } } },
+      },
+    ]);
+    render(
+      <ChartPreview
+        activeObject={{ type: 'chart', name: 'revenue' }}
+        projectId="p1"
+        layoutOverrides={{ margin: { t: 32, r: 8, b: 8, l: 8 } }}
+      />
+    );
+    const passedChart = mockChartSpy.mock.calls[0][0].chart;
+    expect(passedChart.layout).toEqual({
+      title: { text: 'Rev' },
+      margin: { t: 32, r: 8, b: 8, l: 8 },
+    });
+  });
+
   test('preserves embedded insight objects untouched', () => {
     seed([{ name: 'revenue', config: { insights: [{ name: 'inline', props: { type: 'bar' } }] } }]);
     render(<ChartPreview activeObject={{ type: 'chart', name: 'revenue' }} projectId="p1" />);

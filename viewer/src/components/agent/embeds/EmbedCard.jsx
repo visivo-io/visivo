@@ -8,7 +8,7 @@ import { viewerPath } from '../../../contexts/viewerBase';
 import { refPath } from '../agentRefs';
 import useInView from './useInView';
 
-export const VIZ_HEIGHT = 180;
+export const VIZ_HEIGHT = 320;
 
 class BodyBoundary extends React.Component {
   state = { failed: false };

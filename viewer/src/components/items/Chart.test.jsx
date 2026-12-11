@@ -70,7 +70,7 @@ describe('Chart', () => {
       expect(alert).toHaveTextContent('not part of your Visivo install');
     });
 
-    test('a plot failure that is not the basemap is left alone', async () => {
+    test('a plot failure that is not the basemap is not called a basemap failure', async () => {
       render(<Chart chart={chart} project={{ id: 1 }} />, { wrapper: withProviders });
       expect(await screen.findByText('Mock Plot')).toBeInTheDocument();
 
@@ -79,6 +79,33 @@ describe('Chart', () => {
       });
 
       expect(screen.queryByTestId('chart_basemap_error_name')).not.toBeInTheDocument();
+    });
+
+    test('a basemap failure is not reported as a chart that could not be drawn', async () => {
+      render(<Chart chart={chart} project={{ id: 1 }} />, { wrapper: withProviders });
+      expect(await screen.findByText('Mock Plot')).toBeInTheDocument();
+
+      await act(async () => {
+        capturedOnError(new Error('Map error.'));
+      });
+
+      expect(screen.queryByTestId('chart_draw_error_name')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('a chart Plotly cannot draw', () => {
+    test('says so on the chart instead of leaving a blank frame', async () => {
+      render(<Chart chart={chart} project={{ id: 1 }} />, { wrapper: withProviders });
+      expect(await screen.findByText('Mock Plot')).toBeInTheDocument();
+
+      await act(async () => {
+        capturedOnError(new Error('Something went wrong with axis scaling\nat setScale'));
+      });
+
+      const alert = screen.getByTestId('chart_draw_error_name');
+      expect(alert).toHaveTextContent('This chart could not be drawn');
+      expect(alert).toHaveTextContent('Something went wrong with axis scaling');
+      expect(alert).not.toHaveTextContent('setScale');
     });
   });
 

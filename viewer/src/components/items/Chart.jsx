@@ -23,6 +23,7 @@ const Chart = React.forwardRef(({ chart, projectId, itemWidth, height, width, sh
   // `carto-positron` basemap, so it is the common case offline, not an edge.
   // Tiles are a world basemap; they are never going to be bundled.
   const [basemapFailed, setBasemapFailed] = useState(false);
+  const [drawError, setDrawError] = useState(null);
 
   const chartInsightNames = useMemo(() => {
     if (!chart.insights?.length) return [];
@@ -379,6 +380,16 @@ const Chart = React.forwardRef(({ chart, projectId, itemWidth, height, width, sh
           </p>
         </div>
       )}
+      {drawError && (
+        <div
+          role="alert"
+          data-testid={`chart_draw_error_${chart.name}`}
+          className="absolute inset-x-3 top-10 z-10 rounded-md border border-red-500/60 bg-(--vt-surface) px-3 py-2 text-xs text-(--vt-text) shadow-sm"
+        >
+          <p className="font-semibold text-red-500">This chart could not be drawn</p>
+          <p className="mt-1 font-mono break-words line-clamp-4">{drawError}</p>
+        </div>
+      )}
       {basemapFailed && (
         <div
           role="alert"
@@ -403,9 +414,12 @@ const Chart = React.forwardRef(({ chart, projectId, itemWidth, height, width, sh
         onAfterPlot={() => {
           setIsLoading(false);
           setBasemapFailed(false);
+          setDrawError(null);
         }}
         onError={error => {
-          if (String(error?.message ?? error).includes('Map error')) setBasemapFailed(true);
+          const message = String(error?.message ?? error);
+          if (message.includes('Map error')) setBasemapFailed(true);
+          else setDrawError(message.split('\n')[0]);
         }}
         onRelayout={onRelayout}
       />

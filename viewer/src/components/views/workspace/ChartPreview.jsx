@@ -21,7 +21,7 @@ import PreviewInputControls from './PreviewInputControls';
  * Chart.jsx's `chart.insights.map(i => i.name)` resolves, and we load each
  * insight's data via the same `useInsightsData` hook the Dashboard uses.
  */
-const ChartPreview = ({ activeObject, projectId }) => {
+const ChartPreview = ({ activeObject, projectId, layoutOverrides = null }) => {
   const name = activeObject?.name || null;
   const charts = useStore(s => s.charts);
   const fetchCharts = useStore(s => s.fetchCharts);
@@ -50,9 +50,9 @@ const ChartPreview = ({ activeObject, projectId }) => {
       name: record.name,
       insights,
       traces: [],
-      layout: config.layout || {},
+      layout: { ...(config.layout || {}), ...(layoutOverrides || {}) },
     };
-  }, [record]);
+  }, [record, layoutOverrides]);
 
   const insightNames = useMemo(
     () => (chart?.insights || []).map(i => i?.name).filter(Boolean),
