@@ -8,12 +8,12 @@
     "source": "github"
   },
   "websiteUrl": "https://docs.visivo.io/ai/mcp/",
-  "version": "2.3.4",
+  "version": "2.3.5",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "visivo",
-      "version": "2.3.4",
+      "version": "2.3.5",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
