@@ -409,7 +409,7 @@ function TimelineRun({ run }) {
   const allowed = useTurnEmbeds();
   const object = { type: 'run', name: run.id };
   if (allowed.has(refKey(object))) {
-    return <EmbedCard object={object} label="This turn's run" {...EMBED_BODIES.run} />;
+    return <EmbedCard object={object} {...EMBED_BODIES.run} />;
   }
   return (
     <div className="my-1 flex items-center gap-2 text-xs text-gray-500" data-testid="agent-timeline-run">

@@ -80,6 +80,34 @@ class TestCheck:
 
         assert refs == [{"type": "chart", "name": "revenue_by_month_chart", "block": True}]
 
+    def test_a_bare_reference_alone_on_its_line_becomes_a_block_link(self):
+        text = "I made one for you.\n\nvisivo:chart/revenue_by_month_chart\n"
+
+        checked, refs = references.check(text, exists)
+
+        assert checked == (
+            "I made one for you.\n\n"
+            "[revenue_by_month_chart](visivo:chart/revenue_by_month_chart)\n"
+        )
+        assert refs == [{"type": "chart", "name": "revenue_by_month_chart", "block": True}]
+
+    def test_a_bare_reference_in_a_sentence_keeps_its_punctuation(self):
+        checked, refs = references.check("See visivo:dashboard/Sales%20Overview.", exists)
+
+        assert checked == "See [Sales Overview](visivo:dashboard/Sales%20Overview)."
+        assert refs == [{"type": "dashboard", "name": "Sales Overview", "block": False}]
+
+    def test_a_bare_reference_to_nothing_becomes_its_name(self):
+        checked, refs = references.check("visivo:chart/nope", exists)
+
+        assert checked == "nope"
+        assert refs == []
+
+    def test_bare_references_in_code_are_left_alone(self):
+        text = "Write `visivo:chart/revenue_by_month_chart` in a link."
+
+        assert references.check(text, exists) == (text, [])
+
     def test_ordinary_links_are_untouched(self):
         text = "See [the docs](https://docs.visivo.io)."
 

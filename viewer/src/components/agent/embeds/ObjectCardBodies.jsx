@@ -14,8 +14,12 @@ function useMissing(missing, onMissing) {
   }, [missing, onMissing]);
 }
 
+// Plotly cannot fit the default 40/80px margins, a title and a colorbar into a
+// card-sized plot; a geo chart throws "axis scaling" and draws nothing.
+export const CARD_CHART_LAYOUT = { margin: { t: 32, r: 8, b: 8, l: 8 } };
+
 /** One of the workspace previews, in a box of the card's height. */
-function Preview({ Component, object, height, onMissing, testId }) {
+function Preview({ Component, object, height, onMissing, testId, componentProps = null }) {
   const projectId = useStore(state => state.project?.id);
   const { record, missing } = useStoredObject(object.type, object.name);
   useMissing(missing, onMissing);
@@ -24,13 +28,25 @@ function Preview({ Component, object, height, onMissing, testId }) {
   }
   return (
     <div className="flex overflow-hidden" style={{ height }} data-testid={testId}>
-      <Component activeObject={{ name: object.name }} record={record} projectId={projectId} />
+      <Component
+        activeObject={{ name: object.name }}
+        record={record}
+        projectId={projectId}
+        {...componentProps}
+      />
     </div>
   );
 }
 
+const CHART_CARD_PROPS = { layoutOverrides: CARD_CHART_LAYOUT };
+
 export const ChartCardBody = props => (
-  <Preview {...props} Component={ChartPreview} testId="agent-embed-chart-body" />
+  <Preview
+    {...props}
+    Component={ChartPreview}
+    testId="agent-embed-chart-body"
+    componentProps={CHART_CARD_PROPS}
+  />
 );
 export const TableCardBody = props => (
   <Preview {...props} Component={TablePreview} testId="agent-embed-table-body" />

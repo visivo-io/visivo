@@ -185,7 +185,7 @@ describe('a finished turn with a run', () => {
     renderWith(<Transcript entries={[entry]} />, everything);
 
     const card = await screen.findByTestId('agent-run-card');
-    expect(card).toHaveTextContent('The run failed.');
+    expect(card).toHaveTextContent('The run failed');
     expect(card).toHaveTextContent("no column 'totl'");
     expect(fetchRunLog).toHaveBeenCalledWith('r1');
   });
@@ -194,7 +194,19 @@ describe('a finished turn with a run', () => {
     fetchRunLog.mockResolvedValue({ state: 'succeeded' });
     renderWith(<Transcript entries={[entry]} />, everything);
 
-    expect(await screen.findByTestId('agent-run-card')).toHaveTextContent('The run passed.');
+    expect(await screen.findByTestId('agent-run-card')).toHaveTextContent('The run passed');
+  });
+
+  it('draws a passed run as one line with no header of its own', async () => {
+    fetchRunLog.mockResolvedValue({ state: 'succeeded' });
+    renderWith(<Transcript entries={[entry]} />, everything);
+
+    const card = await screen.findByTestId('agent-run-card');
+    expect(screen.getByTestId('agent-embed-run')).toHaveTextContent(/^The run passedOpen run$/);
+    expect(within(card).getByRole('link', { name: /Open run/ })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/runs?run=r1')
+    );
   });
 
   it('turns a block reference into a card only where the page allows it', async () => {

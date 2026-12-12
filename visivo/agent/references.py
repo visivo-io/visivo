@@ -1,8 +1,10 @@
 """Links from a reply to the objects and runs it talks about.
 
 The agent writes ``[label](visivo:<type>/<name>)``; ``visivo:run/<id>`` names a
-run. A link alone in its paragraph is a block reference, which a viewer may
-show as the object itself; anywhere else it is inline. A link to something that
+run. A bare ``visivo:<type>/<name>`` the model writes without the link syntax
+is read as a link labelled with the name. A link alone in its paragraph is a
+block reference, which a viewer may show as the object itself; anywhere else it
+is inline. A link to something that
 does not exist is replaced by its label, so a viewer never draws a dead card.
 """
 
@@ -17,6 +19,8 @@ RUN = "run"
 _LINK = re.compile(
     r"\[(?P<label>[^\[\]\n]+)\]\(\s*<?visivo:(?P<type>[a-z_]+)/(?P<name>[^)>\n]+?)>?\s*\)"
 )
+_BARE = re.compile(r"(?<![\w/])visivo:(?P<type>[a-z_]+)/(?P<name>[^\s()<>\[\]`]+)")
+_TRAILING = ".,;:!?'\""
 _CODE = re.compile(r"(```.*?(?:```|\Z)|`[^`\n]*`)", re.S)
 
 
@@ -62,6 +66,10 @@ def check(text, exists):
     each live reference as ``{type, name, block}`` in the order written."""
     if not text or SCHEME not in text:
         return text, []
+    text = "".join(
+        segment if index % 2 else _BARE.sub(_bare_to_link, segment)
+        for index, segment in enumerate(_CODE.split(text))
+    )
     known = types()
     refs = []
     out = []
@@ -70,6 +78,17 @@ def check(text, exists):
         out.append(segment if index % 2 else _resolve(segment, text, offset, known, exists, refs))
         offset += len(segment)
     return "".join(out), refs
+
+
+def _bare_to_link(match):
+    before = match.string[: match.start()].rstrip(" ")
+    if before.endswith(("(", "<")):
+        return match[0]
+    name = match["name"].rstrip(_TRAILING)
+    rest = match["name"][len(name) :]
+    if not name:
+        return match[0]
+    return f"[{unquote(name)}](visivo:{match['type']}/{name}){rest}"
 
 
 def _resolve(segment, whole, offset, known, exists, refs):

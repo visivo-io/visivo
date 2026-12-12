@@ -117,14 +117,14 @@ test.describe('Inline objects in a reply', () => {
     await expect(dashboard).toHaveAttribute('href', /edit=dashboard%3Akpi-dashboard/);
 
     const run = turn.getByTestId('agent-run-card');
-    await expect(run).toContainText('The run failed.');
+    await expect(run).toContainText('The run failed');
     await expect(run).toContainText('column "totl" not found');
   });
 
   test('a narrow page keeps charts and tables as pills', async ({ page }) => {
     const turn = await openConversation(page, { width: 390, height: 844 });
 
-    await expect(turn.getByTestId('agent-run-card')).toContainText('The run failed.');
+    await expect(turn.getByTestId('agent-run-card')).toContainText('The run failed');
     await expect(turn.getByTestId('agent-embed-chart')).toHaveCount(0);
     await expect(turn.getByTestId('agent-embed-table')).toHaveCount(0);
     await expect(turn.getByRole('link', { name: /Indicator/ })).toBeVisible();

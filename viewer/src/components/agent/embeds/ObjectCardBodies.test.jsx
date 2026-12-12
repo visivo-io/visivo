@@ -3,10 +3,18 @@ import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import useStore from '../../../stores/store';
 import { fetchDashboard } from '../../../api/dashboard';
-import { ChartCardBody, DashboardCardBody, TableCardBody } from './ObjectCardBodies';
+import {
+  CARD_CHART_LAYOUT,
+  ChartCardBody,
+  DashboardCardBody,
+  TableCardBody,
+} from './ObjectCardBodies';
 
-jest.mock('../../views/workspace/ChartPreview', () => ({ activeObject }) => (
-  <div>chart preview of {activeObject.name}</div>
+jest.mock('../../views/workspace/ChartPreview', () => ({ activeObject, layoutOverrides }) => (
+  <div>
+    chart preview of {activeObject.name}
+    <span data-testid="chart-layout-overrides">{JSON.stringify(layoutOverrides)}</span>
+  </div>
 ));
 jest.mock('../../views/workspace/TablePreview', () => ({ activeObject }) => (
   <div>table preview of {activeObject.name}</div>
@@ -46,6 +54,15 @@ describe('a chart card', () => {
 
     expect(screen.getByText('chart preview of revenue_chart')).toBeInTheDocument();
     expect(useStore.getState().fetchCharts).not.toHaveBeenCalled();
+  });
+
+  it('draws the chart with compact margins that fit the card', () => {
+    render(<ChartCardBody {...props('chart', 'revenue_chart')} />);
+
+    expect(JSON.parse(screen.getByTestId('chart-layout-overrides').textContent)).toEqual(
+      CARD_CHART_LAYOUT
+    );
+    expect(CARD_CHART_LAYOUT.margin.b).toBeLessThan(80);
   });
 
   it('asks again for a chart the loaded list lacks, then reports it missing', async () => {
