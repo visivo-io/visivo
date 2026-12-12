@@ -1,6 +1,6 @@
 # Telemetry
 
-Visivo collects anonymous usage telemetry to help us understand how the tool is being used and improve it over time. This telemetry is privacy-focused and does not collect any personal information, file contents, queries, or sensitive data.
+Visivo collects anonymous usage telemetry to help us understand how the tool is being used and improve it over time. This telemetry is privacy-focused and does not collect any personal information, file contents, queries, or sensitive data. This page states two exceptions: workspace events carry the names of project objects, and `visivo authorize` links the machine ID to your Visivo Cloud account.
 
 **Note:** Visivo uses PostHog for telemetry collection. You can use your own PostHog instance by setting the `VISIVO_POSTHOG_HOST` and `VISIVO_POSTHOG_API_KEY` environment variables.
 
@@ -27,6 +27,23 @@ Visivo collects anonymous usage telemetry to help us understand how the tool is 
 - Request duration
 - Hashed project name (same hash as CLI commands)
 
+### First Run
+- One `new_installation` event when Visivo creates the machine ID, with the common metadata below
+- Not sent in CI/CD or when no terminal is attached
+
+### Workspace Events From `visivo serve`
+- The actions you take in the workspace in your browser, for example a tab you open, a view you switch to or an item you move on a dashboard
+- The type of the object, and the name or title of the object you open, select or change (for example the name of a dashboard or a metric)
+- Layout values such as a position, a width or a height
+
+The browser sends these events to your local `visivo serve`, which forwards them with the same machine ID and the same opt-out as the CLI events. They never carry SQL, query results or file contents.
+
+### Onboarding Events From the Viewer
+- The steps of the onboarding checklist and coach that you see, click or dismiss, with the ID of the checklist item
+- The properties that the PostHog browser library adds to each event, such as the browser, the screen size, a random browser ID and the address of the page on your local server
+
+The pages that `visivo serve` shows send these events from your browser directly to `e.visivo.io`. The viewer never identifies you and does not record sessions, page views or clicks. `visivo serve` turns these events off when telemetry is disabled.
+
 ### Common Metadata
 - Visivo version
 - Python version
@@ -42,6 +59,12 @@ Visivo collects anonymous usage telemetry to help us understand how the tool is 
 ## API Request Telemetry From `visivo serve`
 
 While `visivo serve` runs, only requests under `/api/` are reported, never the viewer's static assets or project data files. A burst of requests to one endpoint is coalesced: one `api_request` event per endpoint per minute, carrying a `request_count` of how many requests it stands for. The telemetry relay endpoint itself is never reported.
+
+## The Machine ID and `visivo authorize`
+
+`visivo authorize` opens a Visivo Cloud page in your browser. The URL of that page carries the host name of your computer, which the page shows as the device name of the token and which you can change before you authorize. This is part of the authorization, not telemetry.
+
+When telemetry is enabled, the URL also carries your machine ID, and the `source` label when a tool set `VISIVO_AUTHORIZE_SOURCE`. Visivo Cloud then links the machine ID to your account. From that point the events of that machine are tied to your account and are no longer anonymous to Visivo. When telemetry is disabled, the URL carries neither.
 
 ## Example of Command Sanitization
 
@@ -63,13 +86,13 @@ We collect:
 - File contents or file paths (actual paths are replaced with `<path>`)
 - SQL queries or query results
 - Actual project names (only hashed versions are collected)
-- Project data or configurations
+- Project data or configurations, other than the object names and titles in workspace events
 - Environment variables (except telemetry settings)
-- IP addresses (all events are sent with IP masked as "0.0.0.0" to prevent PII collection)
+- IP addresses (all events from the CLI and from `visivo serve` are sent with IP masked as "0.0.0.0" to prevent PII collection; the onboarding events go from your browser, so this mask does not apply to them)
 - Error messages or stack traces
 - Actual values of command arguments (replaced with placeholders)
 
-Note: The machine ID is a random UUID generated on first use and contains no information about your system or identity. It simply allows us to count unique installations.
+Note: The machine ID is a random UUID generated on first use and contains no information about your system or identity. It allows us to count unique installations. If you run `visivo authorize` with telemetry enabled, Visivo Cloud links it to your account (see above).
 
 ## Project Name Hashing
 

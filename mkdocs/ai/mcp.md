@@ -87,6 +87,27 @@ claude mcp add --transport http visivo http://localhost:8000/api/mcp/
 Open Claude Code and use `/mcp` to check that `visivo` is connected. See
 [Claude Code's MCP setup](https://code.claude.com/docs/en/mcp) for configuration scopes.
 
+#### The Visivo plugin for Claude Code
+
+The Visivo plugin adds the same server and three skills in one step. The skills
+tell Claude Code how to work on a project through its YAML files and the CLI,
+how to write drafts through the MCP tools, and how to deploy when you ask.
+
+```bash
+claude plugin marketplace add visivo-io/visivo --sparse .claude-plugin claude-plugin
+claude plugin install visivo@visivo
+```
+
+With the plugin you do not need `claude mcp add`: the plugin registers the server.
+Run `visivo serve` in your project directory, start Claude Code there, and use
+`/mcp` to check that `plugin:visivo:visivo` is connected. If the server uses a
+different port, run `/plugin configure visivo@visivo` and set the URL.
+
+If the server does not connect, the skills still work: Claude Code edits the
+YAML files and runs `visivo compile` and `visivo run`. The
+[plugin README](https://github.com/visivo-io/visivo/blob/main/claude-plugin/README.md)
+lists what the plugin contains, what it runs and what it sends.
+
 ### Cursor
 
 Merge this entry into your project's `.cursor/mcp.json`:
