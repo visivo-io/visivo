@@ -19,6 +19,58 @@ def load_cases():
     return json.loads(CASES_FILE.read_text())["cases"]
 
 
+READ_PREFIXES = (
+    "list_",
+    "get_",
+    "validate_",
+    "preview_",
+    "describe_",
+    "profile_",
+    "infer_",
+    "screenshot_",
+    "recommend_",
+    "check_",
+    "score_",
+)
+READ_NAMES = frozenset({"query_source", "read_skill"})
+HINTS = ("readOnlyHint", "destructiveHint", "openWorldHint")
+MAX_TOOL_NAME = 64
+
+
+def reads_by_name(name):
+    """True for a read-style name. Each other name is taken to write, so a tool
+    with a new kind of name asks for approval until its name says it reads."""
+    return name in READ_NAMES or name.startswith(READ_PREFIXES)
+
+
+def annotation_problems(tool):
+    """What is wrong with one listed tool's annotations. Empty means nothing."""
+    name = tool.get("name")
+    annotations = tool.get("annotations")
+    if not isinstance(annotations, dict):
+        return [f"{name} has no annotations"]
+
+    problems = []
+    title = tool.get("title")
+    if not isinstance(title, str) or not title.strip():
+        problems.append(f"{name} has no title")
+    if annotations.get("title") != title:
+        problems.append(f"{name} annotations.title differs from its title")
+    for hint in HINTS:
+        if not isinstance(annotations.get(hint), bool):
+            problems.append(f"{name} does not declare {hint}")
+
+    read_only = annotations.get("readOnlyHint")
+    if reads_by_name(name or ""):
+        if read_only is not True:
+            problems.append(f"{name} reads, but readOnlyHint is not true")
+    elif read_only is not False:
+        problems.append(f"{name} does not have a read-style name, but readOnlyHint is not false")
+    if read_only is True and annotations.get("destructiveHint") is not False:
+        problems.append(f"{name} is read-only, but destructiveHint is not false")
+    return problems
+
+
 def check(case, status, body, registry_tool_names):
     """Return a list of failures for one case. Empty means it passed.
 
@@ -88,6 +140,10 @@ def check(case, status, body, registry_tool_names):
         for tool in result.get("tools", []):
             if not tool.get("description"):
                 problems.append(f"{where}: {tool.get('name')} has no description")
+            if len(tool.get("name") or "") > MAX_TOOL_NAME:
+                problems.append(
+                    f"{where}: {tool.get('name')} is longer than {MAX_TOOL_NAME} characters"
+                )
             schema = tool.get("inputSchema") or {}
             if schema.get("type") != "object":
                 problems.append(f"{where}: {tool.get('name')} schema is not an object")
@@ -97,6 +153,10 @@ def check(case, status, body, registry_tool_names):
                         f"{where}: {tool.get('name')} requires '{required}' "
                         "but does not describe it"
                     )
+
+    if expect.get("tools_are_annotated"):
+        for tool in result.get("tools", []):
+            problems += [f"{where}: {problem}" for problem in annotation_problems(tool)]
 
     for forbidden in expect.get("no_tool_name_contains", []):
         offenders = [t["name"] for t in result.get("tools", []) if forbidden in t["name"]]

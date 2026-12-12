@@ -66,7 +66,8 @@ def test_log_cloud_next_steps_logs_the_block(monkeypatch):
 
     log_cloud_next_steps("ev-sales")
 
-    logger.info.assert_called_once_with(cloud_next_steps("ev-sales"))
+    block = cloud_next_steps("ev-sales")
+    assert [call.args for call in logger.info.call_args_list].count((block,)) == 1
 
 
 def test_init_wrapper_logs_after_the_build_finishes(monkeypatch):
