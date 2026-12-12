@@ -44,6 +44,17 @@ const ELEMENTS = {
       </a>
     );
   },
+  img: ({ src, alt }) => (
+    <a
+      href={src}
+      className="text-primary underline hover:text-primary-700"
+      target="_blank"
+      rel="noopener noreferrer"
+      data-testid="agent-reply-image-link"
+    >
+      {alt || src}
+    </a>
+  ),
   code: props => <code className="rounded bg-gray-100 px-1 font-mono text-[0.85em]" {...props} />,
   pre: props => (
     <pre
