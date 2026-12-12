@@ -212,6 +212,13 @@ async def run_turn(
     resumption that reset it would turn a cap of 40 into a cap of 160 at
     exactly the moment things are going wrong.
     """
+    from visivo.agent import web
+
+    with web.permitted_from(prompt, history):
+        return await _run_turn(agent, prompt, history, max_requests, max_tool_calls, sleep, report)
+
+
+async def _run_turn(agent, prompt, history, max_requests, max_tool_calls, sleep, report):
     sleep = sleep or asyncio.sleep
     messages = list(history or [])
     # What the conversation already cost before this turn, so the budget below

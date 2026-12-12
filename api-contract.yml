@@ -647,6 +647,13 @@ entries:
     serves:
     - studio
     - cloud
+  agentAttachments:
+    path: /api/projects/{projectId}/agent/attachments/
+    verbs:
+    - POST
+    serves:
+    - studio
+    - cloud
   socketIo:
     path: /socket.io/
     verbs: []
@@ -712,6 +719,8 @@ server_only:
   reason: Unversioned alias of the agentSession entry.
 - path: /api/agent/{}/cancel/
   reason: Unversioned alias of the agentSessionCancel entry.
+- path: /api/agent/attachments/
+  reason: Unversioned alias of the agentAttachments entry.
 - path: /api/agent/actions/
   reason: Unversioned alias of the agentActions entry.
 - path: /api/agent/captures/{}.png

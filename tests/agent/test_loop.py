@@ -14,7 +14,7 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from visivo.agent.actions import log
 from visivo.agent.loop import INSTRUCTIONS, build_agent, usage_limits
-from visivo.agent.tools import TOOLS
+from visivo.agent.tools import BUILT_IN_TOOLS, TOOLS
 
 
 @pytest.fixture(autouse=True)
@@ -63,7 +63,7 @@ class TestTheRegistryReachesTheModel:
 
         build_agent(integration_app, FunctionModel(capture)).run_sync("hello")
 
-        assert offered["names"] == set(TOOLS)
+        assert offered["names"] == set(TOOLS) | set(BUILT_IN_TOOLS)
 
     def test_the_instructions_travel_with_it(self, integration_app):
         """Provenance marking is the VIS-1340 mitigation, and it only exists
