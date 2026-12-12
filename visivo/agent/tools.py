@@ -37,6 +37,7 @@ from visivo.agent.charting.schema import Intent
 from visivo.agent.data_tools import DATA_TOOLS
 from visivo.agent.schema import SchemaSlicer
 from visivo.agent.screenshot import SCREENSHOT_TOOLS
+from visivo.agent.web import WEB_TOOLS
 from visivo.agent.tool_types import Tool, ToolError  # noqa: F401 — re-exported
 from visivo.agent.write_errors import clean_message, generic_hints
 from visivo.jobs.run_model_data_job import QueryTimeout
@@ -1131,6 +1132,10 @@ def _project_scoped(tools):
 
 TOOLS: Dict[str, Tool] = _project_scoped({**_generated_tools(), **_SPECIAL_TOOLS})
 
+# Only the built-in loop has a conversation to take permitted URLs from, so these
+# stay off the MCP surface, which lists TOOLS.
+BUILT_IN_TOOLS: Dict[str, Tool] = dict(WEB_TOOLS)
+
 
 def tool_names():
     """Every tool name, sorted — what a transport advertises."""
@@ -1215,7 +1220,7 @@ def call(app, name, arguments=None):
     # rather than passed through because some handlers validate strictly.
     arguments = {key: value for key, value in (arguments or {}).items() if key != PROJECT_ID}
     obj = _object_of(name, arguments)
-    tool = TOOLS.get(name)
+    tool = TOOLS.get(name) or BUILT_IN_TOOLS.get(name)
     if tool is None:
         message = f"No tool named '{name}'."
         action_log().record(name, obj=obj, outcome="error", error=message)

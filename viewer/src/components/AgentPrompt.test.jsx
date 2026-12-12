@@ -10,6 +10,7 @@ import {
   fetchAgentSession,
   listAgentSessions,
   startAgentSession,
+  uploadAgentAttachment,
 } from '../api/agent';
 import {
   authorizationProgress,
@@ -25,6 +26,7 @@ jest.mock('../api/agent', () => ({
   listAgentSessionsPage: jest.fn(),
   renameAgentSession: jest.fn(),
   deleteAgentSession: jest.fn(),
+  uploadAgentAttachment: jest.fn(),
 }));
 
 jest.mock('../api/authorization', () => ({
@@ -846,5 +848,42 @@ describe('a first message sent without a click (VIS-1759)', () => {
     expect(await screen.findByTestId('agent-notice-no-credit')).toBeInTheDocument();
     expect(screen.getByLabelText('What should the agent do?')).toHaveValue(FIRST);
     expect(screen.getByTestId('agent-send')).toBeEnabled();
+  });
+});
+
+describe('AgentPrompt — attachments', () => {
+  const png = name => new File([new Uint8Array([137, 80, 78, 71])], name, { type: 'image/png' });
+
+  it('uploads a picked file and sends its id with the prompt', async () => {
+    uploadAgentAttachment.mockResolvedValue({
+      id: 'a1',
+      name: 'bug.png',
+      content_type: 'image/png',
+      size: 4,
+    });
+    startAgentSession.mockResolvedValue({ session: session('running') });
+    fetchAgentSession.mockResolvedValue(session('running'));
+    render(<AgentPrompt />);
+
+    await userEvent.upload(await screen.findByTestId('agent-attach-input'), png('bug.png'));
+    expect(await screen.findByTestId('agent-attachment')).toHaveTextContent('bug.png');
+
+    await userEvent.type(screen.getByLabelText('What should the agent do?'), 'why?');
+    await userEvent.click(screen.getByTestId('agent-send'));
+
+    expect(startAgentSession).toHaveBeenCalledWith(
+      expect.objectContaining({ prompt: 'why?', attachments: ['a1'] })
+    );
+  });
+
+  it('refuses an unsupported file without uploading it', async () => {
+    render(<AgentPrompt />);
+    const input = await screen.findByTestId('agent-attach-input');
+    const exe = new File(['MZ'], 'tool.exe', { type: 'application/octet-stream' });
+
+    await userEvent.upload(input, exe, { applyAccept: false });
+
+    expect(uploadAgentAttachment).not.toHaveBeenCalled();
+    expect(await screen.findByText(/tool.exe is not a supported file type/)).toBeInTheDocument();
   });
 });

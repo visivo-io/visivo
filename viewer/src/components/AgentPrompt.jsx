@@ -1,7 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import useStore from '../stores/store';
-import { FiSend, FiSquare } from 'react-icons/fi';
-import { cancelAgentSession, startAgentSession } from '../api/agent';
+import { FiPaperclip, FiSend, FiSquare } from 'react-icons/fi';
+import { cancelAgentSession, startAgentSession, uploadAgentAttachment } from '../api/agent';
+import {
+  ACCEPTED_EXTENSIONS,
+  AttachmentChips,
+  MAX_ATTACHMENTS,
+  refusalFor,
+} from './AgentAttachments';
 import { isActiveAgentSession } from '../stores/agentStore';
 import AgentToolCalls, { ActionRow } from './AgentToolCalls';
 import AgentReply from './AgentReply';
@@ -85,6 +91,10 @@ const AgentPrompt = ({
   const [notice, setNotice] = useState(null);
   const [starting, setStarting] = useState(false);
   const [modelSource, setModelSource] = useState(null);
+  const [attached, setAttached] = useState([]);
+  const [dragging, setDragging] = useState(false);
+  const fileInput = useRef(null);
+  const uploading = attached.some(item => item.uploading);
   // One idea of "authorized", shared with Deploy (VIS-1377). Until this the
   // tab's answer to a first-time user was the resolver's BYO error.
   const {
@@ -134,8 +144,35 @@ const AgentPrompt = ({
 
   const onSend = () => send(prompt.trim());
 
+  const attach = files => {
+    const room = MAX_ATTACHMENTS - attached.length;
+    const chosen = Array.from(files || []);
+    if (chosen.length > room) {
+      setNotice({ kind: 'attach', text: `Attach at most ${MAX_ATTACHMENTS} files to one message.` });
+    }
+    chosen.slice(0, Math.max(room, 0)).forEach(file => {
+      const refusal = refusalFor(file);
+      if (refusal) {
+        setNotice({ kind: 'attach', text: refusal });
+        return;
+      }
+      const key = `${file.name}-${Date.now()}-${Math.random()}`;
+      setAttached(items => [...items, { key, name: file.name, size: file.size, uploading: true }]);
+      uploadAgentAttachment({ projectId, file })
+        .then(stored =>
+          setAttached(items => items.map(item => (item.key === key ? { ...stored, key } : item)))
+        )
+        .catch(error => {
+          setAttached(items => items.filter(item => item.key !== key));
+          setNotice({ kind: 'attach', text: error.message });
+        });
+    });
+  };
+
+  const detach = removed => setAttached(items => items.filter(item => item.key !== removed.key));
+
   const send = async asked => {
-    if (!asked || starting) return;
+    if (!asked || starting || uploading) return;
     setStarting(true);
     setNotice(null);
     try {
@@ -144,6 +181,7 @@ const AgentPrompt = ({
         prompt: asked,
         sessionId: session?.id,
         ...(startedOn ? { startedOn } : {}),
+        ...(attached.length ? { attachments: attached.map(item => item.id) } : {}),
       });
       if (result.unconfigured) {
         setNotice({ kind: 'configure', text: result.unconfigured });
@@ -182,6 +220,7 @@ const AgentPrompt = ({
         return;
       }
       setPrompt('');
+      setAttached([]);
       const isNew = !session;
       agentWatch(result.session, projectId);
       setModelSource(result.session.model_source || null);
@@ -246,7 +285,24 @@ const AgentPrompt = ({
   }
 
   return (
-    <div className="bg-white border border-gray-200 rounded-lg p-4 mb-4" data-testid="agent-prompt">
+    <div
+      className={`bg-white border rounded-lg p-4 mb-4 ${
+        dragging ? 'border-primary' : 'border-gray-200'
+      }`}
+      data-testid="agent-prompt"
+      onDragOver={event => {
+        if (running || !event.dataTransfer?.types?.includes('Files')) return;
+        event.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={event => {
+        setDragging(false);
+        if (running || !event.dataTransfer?.files?.length) return;
+        event.preventDefault();
+        attach(event.dataTransfer.files);
+      }}
+    >
       {(turns > 0 || ended) && (
         <div className="mb-3">
           {turns > 0 && <Transcript entries={session.transcript} running={running} />}
@@ -261,6 +317,13 @@ const AgentPrompt = ({
         id="agent-prompt-input"
         value={prompt}
         onChange={event => setPrompt(event.target.value)}
+        onPaste={event => {
+          const files = event.clipboardData?.files;
+          if (files?.length) {
+            event.preventDefault();
+            attach(files);
+          }
+        }}
         onKeyDown={event => {
           // Enter sends; Shift+Enter is a newline. A prompt is usually one
           // line, and reaching for the mouse to send it is friction.
@@ -275,6 +338,20 @@ const AgentPrompt = ({
         className="w-full resize-y rounded-md border border-gray-300 p-2 text-sm focus:border-primary focus:outline-none disabled:bg-gray-50 disabled:text-gray-400"
       />
 
+      <AttachmentChips items={attached} onRemove={detach} />
+      <input
+        ref={fileInput}
+        type="file"
+        multiple
+        accept={ACCEPTED_EXTENSIONS.join(',')}
+        className="hidden"
+        data-testid="agent-attach-input"
+        onChange={event => {
+          attach(event.target.files);
+          event.target.value = '';
+        }}
+      />
+
       <div className="flex items-center gap-3 mt-2">
         {running ? (
           <button
@@ -287,11 +364,23 @@ const AgentPrompt = ({
         ) : (
           <button
             onClick={onSend}
-            disabled={!prompt.trim() || starting}
+            disabled={!prompt.trim() || starting || uploading}
             data-testid="agent-send"
             className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-primary rounded-md hover:bg-primary-700 focus:outline-none disabled:bg-gray-300"
           >
             <FiSend size={13} /> {starting ? 'Starting…' : 'Send'}
+          </button>
+        )}
+        {!running && (
+          <button
+            type="button"
+            onClick={() => fileInput.current?.click()}
+            disabled={attached.length >= MAX_ATTACHMENTS}
+            className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-800 disabled:text-gray-300"
+            title="Attach images or text files (up to 5, 10 MB each)"
+            data-testid="agent-attach"
+          >
+            <FiPaperclip size={14} /> Attach
           </button>
         )}
         {running && (
@@ -481,7 +570,10 @@ function Turn({ entry }) {
           <>
             <AgentToolCalls actions={entry.actions} />
             {entry.role === 'user' ? (
-              <p className="whitespace-pre-wrap">{entry.text}</p>
+              <>
+                <p className="whitespace-pre-wrap">{entry.text}</p>
+                <AttachmentChips items={entry.attachments} />
+              </>
             ) : (
               <AgentReply text={entry.text} data-testid="agent-reply" />
             )}
