@@ -307,6 +307,39 @@ def _save_local(app, attachment_id):
         raise ToolError(refused.message)
 
 
+def _place_cloud_copy(download):
+    """Write the saved file into this turn's project root.
+
+    The runner downloads project files once, when the turn starts, so a file
+    saved during the turn is not on disk until it is written here.
+    """
+    from visivo.models.sources.project_root import resolve_project_path
+    from visivo.server.project_file_uploads import FILES_DIR
+
+    path = (download or {}).get("path") or ""
+    parts = path.split("/")
+    if len(parts) < 2 or parts[0] != FILES_DIR or any(p in ("", ".", "..") for p in parts):
+        raise ToolError(f"Core returned an unexpected file path {path!r}.")
+    target = resolve_project_path(path)
+    if os.path.exists(target):
+        return
+    data = _read_url(download["url"])
+    if download.get("size") is not None and len(data) != download["size"]:
+        raise ToolError(f"The download of {path} was incomplete.")
+    if download.get("sha256") and hashlib.sha256(data).hexdigest() != download["sha256"]:
+        raise ToolError(f"The download of {path} does not match its checksum.")
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    with open(target, "xb") as handle:
+        handle.write(data)
+
+
+def _save_cloud(core, attachment_id):
+    body = core.save_attachment(attachment_id)
+    if body.get("download"):
+        _place_cloud_copy(body["download"])
+    return body["file"]
+
+
 def _save_handler(app, arguments):
     attachment_id = str((arguments or {}).get("attachment") or "").strip().lower()
     if not attachment_id:
@@ -321,7 +354,7 @@ def _save_handler(app, arguments):
         )
     core = getattr(app, "core_client", None)
     saved = (
-        core.save_attachment(attachment_id) if core is not None else _save_local(app, attachment_id)
+        _save_cloud(core, attachment_id) if core is not None else _save_local(app, attachment_id)
     )
     return {
         "file": saved,

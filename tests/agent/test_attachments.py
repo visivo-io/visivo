@@ -1,6 +1,11 @@
+import functools
+import hashlib
 import io
 import os
+import threading
 import time
+from contextlib import contextmanager
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
 import pytest
@@ -18,6 +23,7 @@ from visivo.agent import attachments
 from visivo.agent.runner import start
 from visivo.agent.sessions import SessionManager, SessionState
 from visivo.agent.tools import BUILT_IN_TOOLS, TOOLS, ToolError, call
+from visivo.models.sources.project_root import set_project_root
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 
@@ -212,13 +218,72 @@ class TestSavingAsAProjectFile:
         class Core:
             def save_attachment(self, attachment_id):
                 saved.append(attachment_id)
-                return {"path": "files/sales.csv"}
+                return {"file": {"path": "files/sales.csv"}}
 
         app.core_client = Core()
         with attachments.attached_in(prompt, []):
             result = call(app, "save_attachment", {"attachment": item["id"]})
 
         assert saved == [item["id"]] and result["file"]["path"] == "files/sales.csv"
+
+    def _cloud_save(self, tmp_path, served, download):
+        app, _, item, prompt = self._conversation(tmp_path)
+        root = tmp_path / "turn"
+        root.mkdir()
+        (tmp_path / "served.csv").write_bytes(served)
+
+        class Core:
+            def save_attachment(self, attachment_id):
+                return {"file": {"path": download["path"]}, "download": download}
+
+        app.core_client = Core()
+        set_project_root(str(root))
+        try:
+            with _serving(tmp_path) as base:
+                download["url"] = f"{base}/served.csv"
+                with attachments.attached_in(prompt, []):
+                    call(app, "save_attachment", {"attachment": item["id"]})
+        finally:
+            set_project_root(None)
+        return root
+
+    def test_in_cloud_the_running_turn_gets_its_own_copy(self, tmp_path):
+        data = b"region,amount\nwest,3\n"
+        download = {"path": "files/sales.csv", "size": len(data), "sha256": _sha(data)}
+
+        root = self._cloud_save(tmp_path, data, download)
+
+        assert (root / "files" / "sales.csv").read_bytes() == data
+
+    def test_in_cloud_a_copy_that_does_not_match_is_refused(self, tmp_path):
+        data = b"region,amount\nwest,3\n"
+        download = {"path": "files/sales.csv", "size": len(data), "sha256": _sha(b"other")}
+
+        with pytest.raises(ToolError, match="checksum"):
+            self._cloud_save(tmp_path, data, download)
+
+    def test_in_cloud_a_path_outside_files_is_refused(self, tmp_path):
+        download = {"path": "files/../project.visivo.yml", "size": 1}
+
+        with pytest.raises(ToolError, match="unexpected file path"):
+            self._cloud_save(tmp_path, b"x", download)
+
+
+def _sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+@contextmanager
+def _serving(directory):
+    handler = functools.partial(SimpleHTTPRequestHandler, directory=str(directory))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}"
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def _settle(manager, session_id, until, timeout=10):
