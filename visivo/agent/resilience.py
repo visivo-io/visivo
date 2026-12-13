@@ -212,9 +212,9 @@ async def run_turn(
     resumption that reset it would turn a cap of 40 into a cap of 160 at
     exactly the moment things are going wrong.
     """
-    from visivo.agent import web
+    from visivo.agent import attachments, web
 
-    with web.permitted_from(prompt, history):
+    with web.permitted_from(prompt, history), attachments.attached_in(prompt, history):
         return await _run_turn(agent, prompt, history, max_requests, max_tool_calls, sleep, report)
 
 

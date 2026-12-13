@@ -32,6 +32,7 @@ from dataclasses import replace
 from typing import Dict, get_args
 
 from visivo.agent import images
+from visivo.agent.attachments import ATTACHMENT_TOOLS
 from visivo.agent.actions import caller, log as action_log
 from visivo.agent.charting.schema import Intent
 from visivo.agent.data_tools import DATA_TOOLS
@@ -1134,7 +1135,7 @@ TOOLS: Dict[str, Tool] = _project_scoped({**_generated_tools(), **_SPECIAL_TOOLS
 
 # Only the built-in loop has a conversation to take permitted URLs from, so these
 # stay off the MCP surface, which lists TOOLS.
-BUILT_IN_TOOLS: Dict[str, Tool] = dict(WEB_TOOLS)
+BUILT_IN_TOOLS: Dict[str, Tool] = {**WEB_TOOLS, **ATTACHMENT_TOOLS}
 
 
 def tool_names():

@@ -3,6 +3,7 @@ import { useLocation, useParams } from 'react-router-dom';
 import useStore from '../../stores/store';
 import { isActiveAgentSession } from '../../stores/agentStore';
 import { useViewerNavigate } from '../../hooks/useViewerNavigate';
+import { FIRST_SESSION_PARAM } from '../onboarding/firstSession';
 
 export const AGENT_PATH = '/agent';
 export const conversationPath = id => (id ? `${AGENT_PATH}/${id}` : AGENT_PATH);
@@ -11,8 +12,8 @@ export const conversationPath = id => (id ? `${AGENT_PATH}/${id}` : AGENT_PATH);
  * Which conversation the agent page shows, from its URL.
  *
  * `/agent/<id>` opens that conversation. `/agent` with nothing else opens the
- * one still running, if any, and otherwise nothing: the next message starts a
- * new conversation. It never quietly continues the newest one.
+ * one still running, if any, and otherwise the newest. "New" and the
+ * onboarding first session open an empty one.
  *
  * Returns `ready` (the URL has been resolved), `openConversation(id)`,
  * `startNew()` and `onConversationStarted` for the prompt box.
@@ -27,7 +28,9 @@ export const useConversationRoute = () => {
   const agentNew = useStore(state => state.agentNew);
   const agentLoadConversations = useStore(state => state.agentLoadConversations);
   const [ready, setReady] = useState(false);
-  const fresh = Boolean(location.state?.newConversation);
+  const fresh =
+    Boolean(location.state?.newConversation) ||
+    new URLSearchParams(location.search).has(FIRST_SESSION_PARAM);
 
   useEffect(() => {
     agentLoadConversations({ projectId });
@@ -57,9 +60,10 @@ export const useConversationRoute = () => {
       return;
     }
     if (listState !== 'loaded' && listState !== 'error') return;
-    const running = useStore.getState().agentConversations.find(isActiveAgentSession);
-    if (running) {
-      navigate(conversationPath(running.id), { replace: true });
+    const conversations = useStore.getState().agentConversations;
+    const open = conversations.find(isActiveAgentSession) || conversations[0];
+    if (open) {
+      navigate(conversationPath(open.id), { replace: true });
       return;
     }
     agentNew();

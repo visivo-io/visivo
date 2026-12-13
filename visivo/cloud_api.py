@@ -56,6 +56,7 @@ SCOPED_RUNS = "/run/"
 SCOPED_CHANGES = "/changes/"
 SCOPED_AGENT_RENDER_TOKEN = "/agent/render-token/"
 SCOPED_AGENT_CAPTURES = "/agent/captures/"
+SCOPED_AGENT_ATTACHMENT_FILE = "/agent/attachments/{attachment_id}/file/"
 
 
 class CloudApiError(Exception):
@@ -176,6 +177,20 @@ class CloudApi:
         if response.status_code != 200:
             return ""
         return (response.json() or {}).get("logs") or ""
+
+    # --- attachments (VIS-1986) ---------------------------------------------
+
+    def save_attachment(self, attachment_id):
+        """Make an attachment of the running conversation a project file.
+
+        Core copies the stored bytes itself and refuses an attachment that is
+        not this conversation's.
+        """
+        url = self._scoped(SCOPED_AGENT_ATTACHMENT_FILE.format(attachment_id=attachment_id))
+        response = self.session.post(url, timeout=SAVE_TIMEOUT_SECONDS)
+        if response.status_code not in (200, 201):
+            raise CloudApiError(_why("save the attachment as a project file", url, response))
+        return (response.json() or {})["file"]
 
     # --- screenshots (VIS-1485/1486) ---------------------------------------
 

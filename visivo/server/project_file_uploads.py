@@ -275,3 +275,16 @@ class ProjectFileStore:
             }
             self._versions[upload.path] = upload.file
             return upload.file
+
+
+_stores: Dict[str, ProjectFileStore] = {}
+_stores_lock = threading.Lock()
+
+
+def store_for(project_root: str) -> ProjectFileStore:
+    """The one store of a served project, shared by the routes and the agent."""
+    root = os.path.realpath(project_root)
+    with _stores_lock:
+        if root not in _stores:
+            _stores[root] = ProjectFileStore(root)
+        return _stores[root]

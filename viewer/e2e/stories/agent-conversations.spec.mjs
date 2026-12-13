@@ -171,6 +171,18 @@ test.describe('Conversations', () => {
     await expect(page).toHaveURL(/\/agent$/);
   });
 
+  test('the bare URL opens the newest conversation', async ({ page }) => {
+    await openPage(page);
+    await ask(page, 'older');
+    await page.getByTestId('conversation-new').click();
+    await ask(page, 'newest');
+
+    await page.goto(`${BASE_URL}/agent`);
+
+    await expect(page).toHaveURL(/\/agent\/c2$/);
+    await expect(page.getByTestId('conversation-title')).toHaveText('newest');
+  });
+
   test('a reload keeps the open conversation', async ({ page }) => {
     await openPage(page);
     await ask(page, 'keep me');
