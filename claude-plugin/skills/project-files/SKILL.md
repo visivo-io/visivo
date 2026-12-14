@@ -6,12 +6,14 @@ description: Builds and changes a Visivo project through its YAML files and the 
 # Work on a Visivo project through its files
 
 A Visivo project is YAML. The project file is `project.visivo.yml`. It can include other YAML files.
-You have two ways to change a project. Use one of them for each task.
+You have two ways to change a project on this computer. Use one of them for each task.
 
 - **Files and CLI (this skill).** You edit the YAML files and run `visivo` commands. Use this way when no Visivo MCP server is connected, or when the user asks for file changes.
 - **MCP drafts.** The `visivo` MCP server writes drafts that a person reviews in the browser. The `mcp-drafts` skill gives the steps.
 
 Do not change the same object through the two ways in one task.
+
+A project in Visivo Cloud is a different case. If the user asks about a project in their Visivo Cloud account, or if you have no shell, use the `cloud-projects` skill.
 
 ## Before you start
 
