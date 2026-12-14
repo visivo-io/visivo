@@ -631,8 +631,36 @@ class TestItBuildsBeforeItReplies:
         retries = _retry_prompts(result.all_messages())
         assert len(retries) == 1
         assert "no column 'total'" in retries[0]
+        assert "Do not repeat the earlier reply" in retries[0]
         assert result.output == "Done."
         assert len(check.calls) == 2
+
+    def test_each_build_shows_right_after_the_reply_it_checked(self, integration_app):
+        from visivo.agent.actions import log
+        from visivo.agent.resilience import timeline
+
+        failed = {"settled": True, "ok": False, "state": "failed", "run_id": "r1", "logs": "x"}
+        passed = {"settled": True, "ok": True, "state": "succeeded", "run_id": "r2"}
+        model = _model(
+            _calls("write_markdown", _MARKDOWN),
+            lambda messages, info: ModelResponse(parts=[TextPart("Built it.")]),
+            _calls("write_markdown", _MARKDOWN),
+        )
+        agent = build_agent(integration_app, model, build_check=_builds(failed, passed))
+        mark = log().marker()
+
+        result = agent.run_sync("add notes")
+
+        items = timeline(result.all_messages(), log().since(mark))
+        assert [item["text"] if item["kind"] == "text" else item["kind"] for item in items] == [
+            "action",
+            "Built it.",
+            "run",
+            "action",
+            "Done.",
+            "run",
+        ]
+        assert [item["run"]["id"] for item in items if item["kind"] == "run"] == ["r1", "r2"]
 
     def test_a_build_that_keeps_failing_is_stated_in_the_reply(self, integration_app):
         from visivo.agent.loop import MAX_BUILD_FIX_ROUNDS

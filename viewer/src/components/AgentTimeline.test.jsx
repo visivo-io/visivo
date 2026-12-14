@@ -1,7 +1,9 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import { AgentTimeline } from './AgentPrompt';
+import { futureFlags } from '../router-config';
 
 const text = value => ({ kind: 'text', text: value });
 const call = (id, tool, outcome = 'ok') => ({
@@ -42,6 +44,28 @@ describe('AgentTimeline', () => {
     expect(screen.getByText(/2 tool calls/)).toBeInTheDocument();
     expect(screen.getByText('I am trying XYZ')).toBeInTheDocument();
     expect(screen.getByText('This is the final statement')).toBeInTheDocument();
+  });
+
+  it('starts a new group after a run, and shows the run where it happened', () => {
+    render(
+      <MemoryRouter future={futureFlags}>
+        <AgentTimeline
+          items={[
+            call(1, 'write_source'),
+            call(2, 'write_model'),
+            { kind: 'run', run: { id: 'r1', state: 'failed' } },
+            call(3, 'write_source'),
+          ]}
+        />
+      </MemoryRouter>
+    );
+
+    const [first, second] = screen.getAllByTestId('agent-timeline-group');
+    const run = screen.getByTestId('agent-timeline-run');
+    expect(first).toHaveTextContent('2 tool calls');
+    expect(second).toHaveTextContent('1 tool call');
+    expect(first.compareDocumentPosition(run)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(run.compareDocumentPosition(second)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it('keeps the order the work happened in', () => {

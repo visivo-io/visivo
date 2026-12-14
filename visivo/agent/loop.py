@@ -152,8 +152,9 @@ def _no_plan_only_replies(ctx: RunContext, output: str) -> str:
 MAX_BUILD_FIX_ROUNDS = 2
 
 BUILD_FAILED_RETRY = (
-    "Your changes were built and the build failed, so do not reply yet. "
-    "Fix what this names, then reply:\n{failure}"
+    "Your changes were built and the build failed. The person has already read "
+    "your reply above, so fix what this names, then reply with only what you "
+    "changed and the result. Do not repeat the earlier reply:\n{failure}"
 )
 BUILD_NOT_SETTLED_RETRY = (
     "Your changes are still building, so nobody knows yet whether they work. "
