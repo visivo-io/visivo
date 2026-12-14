@@ -329,15 +329,16 @@ class TestStopStillStops:
         model = _scripted(_overloaded(), ModelResponse(parts=[TextPart("too late")]))
 
         async def go():
+            waiting = asyncio.Event()
+
+            async def wait(_seconds):
+                waiting.set()
+                await asyncio.sleep(30)
+
             task = asyncio.create_task(
-                run_turn(
-                    build_agent(integration_app, model),
-                    "go",
-                    sleep=lambda _seconds: asyncio.sleep(30),
-                )
+                run_turn(build_agent(integration_app, model), "go", sleep=wait)
             )
-            # Let it reach the wait.
-            await asyncio.sleep(0.05)
+            await asyncio.wait_for(waiting.wait(), timeout=30)
             task.cancel()
             await task
 
