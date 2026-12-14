@@ -2,7 +2,7 @@ import React from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import AgentPrompt from './AgentPrompt';
+import AgentPrompt, { Transcript } from './AgentPrompt';
 import useStore from '../stores/store';
 import { futureFlags } from '../router-config';
 import {
@@ -378,7 +378,11 @@ describe('AgentPrompt — it is a conversation', () => {
     const transcript = await screen.findByTestId('agent-transcript');
     const order = within(transcript)
       .getAllByTestId(/^agent-turn-(user|agent)$/)
-      .map(turn => turn.textContent.replace(/^(You|Agent)/, ''));
+      .map(turn =>
+        turn.textContent
+          .replace(within(turn).queryByTestId('agent-turn-time')?.textContent || '', '')
+          .replace(/^(You|Agent)/, '')
+      );
     expect(order).toEqual(['one', 'two', 'three', 'four']);
   });
 
@@ -885,5 +889,37 @@ describe('AgentPrompt — attachments', () => {
 
     expect(uploadAgentAttachment).not.toHaveBeenCalled();
     expect(await screen.findByText(/tool.exe is not a supported file type/)).toBeInTheDocument();
+  });
+});
+
+describe('when each turn was sent', () => {
+  const at = new Date(2026, 11, 14, 15, 20).toISOString();
+
+  it('shows the date and time in the top right of each turn', () => {
+    render(
+      <MemoryRouter future={futureFlags}>
+        <Transcript
+          entries={[
+            { role: 'user', text: 'build a model', at },
+            { role: 'agent', text: 'Built it.', at },
+          ]}
+        />
+      </MemoryRouter>
+    );
+
+    const times = screen.getAllByTestId('agent-turn-time');
+    expect(times).toHaveLength(2);
+    expect(times[0]).toHaveAttribute('datetime', at);
+    expect(times[0]).toHaveTextContent(/Dec 14.*3:20/);
+  });
+
+  it('shows no time for a turn without one', () => {
+    render(
+      <MemoryRouter future={futureFlags}>
+        <Transcript entries={[{ role: 'user', text: 'build a model' }]} />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByTestId('agent-turn-time')).not.toBeInTheDocument();
   });
 });

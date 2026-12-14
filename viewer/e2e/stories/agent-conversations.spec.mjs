@@ -123,6 +123,22 @@ async function ask(page, text) {
 const rows = page => page.getByTestId('conversation-row');
 
 test.describe('Conversations', () => {
+  test('each turn shows when it was sent, in its top right', async ({ page }) => {
+    await openPage(page);
+    await ask(page, 'when was this');
+
+    for (const role of ['user', 'agent']) {
+      const turn = page.getByTestId(`agent-turn-${role}`).last();
+      const time = turn.getByTestId('agent-turn-time');
+      await expect(time).toHaveAttribute('datetime', /^2026-12-01T09:0/);
+      await expect(time).toHaveText(/Dec 1, .*\d:\d\d/);
+      const turnBox = await turn.boundingBox();
+      const timeBox = await time.boundingBox();
+      expect(turnBox.x + turnBox.width - (timeBox.x + timeBox.width)).toBeLessThan(24);
+      expect(timeBox.y - turnBox.y).toBeLessThan(24);
+    }
+  });
+
   test('two conversations keep separate contexts', async ({ page }) => {
     await openPage(page);
 

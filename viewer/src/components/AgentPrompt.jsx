@@ -27,6 +27,7 @@ import AgentAuthorize from './AgentAuthorize';
 import useAuthorization from '../hooks/useAuthorization';
 import AgentFailure from './AgentFailure';
 import { agentProgressLine, describeAgentFailure } from '../utils/agentFailureCopy';
+import { turnTime } from './agent/turnTime';
 
 /**
  * A conversation with the built-in loop.
@@ -558,8 +559,19 @@ function Turn({ entry }) {
         }
         data-testid={`agent-turn-${entry.role}`}
       >
-        <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-400">
-          {entry.role === 'user' ? 'You' : 'Agent'}
+        <div className="mb-1 flex items-baseline justify-between gap-2 text-xs text-gray-400">
+          <span className="font-semibold uppercase tracking-wide">
+            {entry.role === 'user' ? 'You' : 'Agent'}
+          </span>
+          {entry.at && (
+            <time
+              dateTime={entry.at}
+              title={new Date(entry.at).toLocaleString()}
+              data-testid="agent-turn-time"
+            >
+              {turnTime(entry.at)}
+            </time>
+          )}
         </div>
         {/* Above the answer, so a turn reads as ask -> work -> result. An
             answer with no visible work is what made the agent look like it
