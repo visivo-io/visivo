@@ -383,6 +383,26 @@ class TestAFilterThatDoesNotParseIsRefused:
         assert call(integration_app, "write_insight", {"config": config})["status"] == "draft"
 
 
+class TestAFieldInsideTheRefIsRefused:
+    CONFIG = {
+        "name": "by_day",
+        "props": {"type": "bar", "x": "?{ ${ref(sales.region)} }", "y": "?{ COUNT(*) }"},
+    }
+    HINT = "Use '${ref(sales).region}'"
+
+    def test_write_insight_refuses_it_and_saves_nothing(self, integration_app):
+        with pytest.raises(ToolError, match="Invalid insight") as raised:
+            call(integration_app, "write_insight", {"config": self.CONFIG})
+
+        assert self.HINT in str(raised.value)
+        assert "by_day" not in integration_app.insight_manager.cached_objects
+
+    def test_the_api_route_refuses_it_the_same_way(self, integration_client):
+        saved = integration_client.post("/api/insights/by_day/", json=self.CONFIG)
+
+        assert saved.status_code == 400 and self.HINT in saved.get_json()["error"]
+
+
 class TestAStaticFilterParsesInItsSourcesDialect:
     """A filter with no input is built in its source's dialect, so it is judged
     in that dialect alone: backticks parse in SQLite, not in DuckDB."""

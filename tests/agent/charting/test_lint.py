@@ -261,14 +261,6 @@ class TestAxisTitles:
 
 
 class TestRefShapes:
-    def test_a_column_inside_the_ref_is_flagged_once_with_the_fix(self):
-        props = {"type": "bar", "x": "?{${ref(tips.borough)}}", "y": "?{${ref(tips.borough)}}"}
-        found = lint.warnings(APP, "insights", _insight(props))
-        assert found == [
-            "`${ref(tips.borough)}` puts the column inside the ref, so it names no object "
-            "and the insight never runs. Write `${ref(tips).borough}`."
-        ]
-
     def test_a_column_ref_outside_a_query_is_flagged_with_the_fix(self):
         props = {
             "type": "heatmap",
@@ -290,18 +282,6 @@ class TestRefShapes:
         assert lint.warnings(APP, "insights", _insight(props)) == []
         no_inputs = SimpleNamespace()
         assert "sits outside a query" in lint.warnings(no_inputs, "insights", _insight(props))[0]
-
-    @pytest.mark.parametrize("type_key", ["metrics", "dimensions"])
-    def test_a_column_inside_the_ref_of_a_semantic_expression_is_flagged(self, type_key):
-        config = {"name": "m", "expression": "count(${ref(trips.vendor)})"}
-        assert lint.warnings(APP, type_key, config) == [
-            "`${ref(trips.vendor)}` puts the column inside the ref, so it names no object "
-            f"and the {type_key[:-1]} never runs. Write `${{ref(trips).vendor}}`."
-        ]
-        assert (
-            lint.warnings(APP, type_key, {"name": "m", "expression": "count(${ref(trips).vendor})"})
-            == []
-        )
 
     def test_a_ref_in_a_model_sql_is_flagged(self):
         sql = "SELECT * FROM ${ref(trips)} t JOIN ${ref(zones)} z ON t.z = z.id"
@@ -596,14 +576,6 @@ class TestValidateWarnsWhatWriteWarns:
         "dashboard": {
             "name": "d_missing_chart",
             "rows": [{"items": [{"chart": "${ref(no_such_chart)}"}]}],
-        },
-        "metric": {
-            "name": "m_dotted",
-            "expression": "SUM(${ref(orders).amount}) + SUM(${ref(orders.tax)})",
-        },
-        "dimension": {
-            "name": "d_dotted",
-            "expression": "${ref(orders).region} || ${ref(orders.city)}",
         },
         "markdown": {"name": "note", "content": "Revenue is {{ revenue }} today"},
         "chart": {

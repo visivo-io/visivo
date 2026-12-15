@@ -160,10 +160,16 @@ BUILD_NOT_SETTLED_RETRY = (
     "Your changes are still building, so nobody knows yet whether they work. "
     "Say that in your reply instead of reporting them as done."
 )
-BUILD_STILL_FAILING = "\n\nThe last build of these changes failed: {failure}"
+BUILD_UNCHANGED_RETRY = (
+    "You replied without changing anything, so the build still fails exactly as before. "
+    "Nothing is fixed until a write_* call changes it. Fix what this names with the "
+    "write tools, or tell the person plainly that you could not fix it and why:\n{failure}"
+)
+BUILD_STILL_FAILING = "\n\nThe last build of these changes failed:\n{summary}"
 BUILD_NOT_CHECKED = "\n\nI could not check the build of these changes: {reason}"
 
 _FAILURE_LIMIT = 3000
+_SUMMARY_LIMIT = 600
 
 
 def _failure_text(result):
@@ -173,6 +179,14 @@ def _failure_text(result):
         if result.get(key)
     }
     return json.dumps(detail, default=str)[:_FAILURE_LIMIT]
+
+
+def _failure_summary(result):
+    logs = str(result.get("logs") or "")
+    errors = [line.strip() for line in logs.splitlines() if line.strip().startswith("error:")]
+    if errors:
+        return "\n".join(f"- {line[len('error:'):].strip()}" for line in dict.fromkeys(errors))
+    return str(result.get("note") or logs[-_SUMMARY_LIMIT:] or _failure_text(result))
 
 
 def _build_check(app):
@@ -203,9 +217,14 @@ def _built_before_reply(app, turn, build_check):
     """An output validator: a reply after a write waits for its build."""
 
     def validate(ctx: RunContext, output: str) -> str:
-        if not turn["wrote"] or not isinstance(output, str):
+        if not isinstance(output, str):
             return output
+        if not turn["wrote"]:
+            if turn["failed"] is None:
+                return output
+            return _unchanged(turn, output)
         turn["wrote"] = False
+        turn["failed"] = None
         try:
             result = (build_check or _build_check)(app)
         except Exception as error:
@@ -217,14 +236,24 @@ def _built_before_reply(app, turn, build_check):
         if turn["rounds"] >= MAX_BUILD_FIX_ROUNDS:
             if not settled:
                 return output + BUILD_NOT_CHECKED.format(reason="it was still running")
-            return output + BUILD_STILL_FAILING.format(failure=_failure_text(result))
+            return output + BUILD_STILL_FAILING.format(summary=_failure_summary(result))
         turn["rounds"] += 1
-        turn["wrote"] = True
         if not settled:
+            turn["wrote"] = True
             raise ModelRetry(BUILD_NOT_SETTLED_RETRY)
+        turn["failed"] = result
         raise ModelRetry(BUILD_FAILED_RETRY.format(failure=_failure_text(result)))
 
     return validate
+
+
+def _unchanged(turn, output):
+    failed = turn["failed"]
+    if turn["rounds"] >= MAX_BUILD_FIX_ROUNDS:
+        turn["failed"] = None
+        return output + BUILD_STILL_FAILING.format(summary=_failure_summary(failed))
+    turn["rounds"] += 1
+    raise ModelRetry(BUILD_UNCHANGED_RETRY.format(failure=_failure_text(failed)))
 
 
 # How many identical failures before the refusal starts saying so. Two is a
@@ -312,7 +341,7 @@ def build_agent(app, model, instructions=INSTRUCTIONS, build_check=None):
     """
     # Per agent, so the counts are a turn's and not a process's.
     repeats = {}
-    turn = {"wrote": False, "rounds": 0}
+    turn = {"wrote": False, "rounds": 0, "failed": None}
     agent = Agent(
         model,
         tools=[
