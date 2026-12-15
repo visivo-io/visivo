@@ -141,6 +141,9 @@ def normalise_completion(payload):
     return payload
 
 
+EMPTY_REPLY_RETRIES = 2
+
+
 def _cloud_chat_model_class():
     from pydantic_ai.models.openai import LenientChatCompletion, OpenAIChatModel
 
@@ -148,6 +151,16 @@ def _cloud_chat_model_class():
         def validate_completion(self, response):
             payload = normalise_completion(response.model_dump(warnings=False))
             return LenientChatCompletion.model_validate(payload)
+
+        async def request(self, messages, model_settings, model_request_parameters):
+            # Gemini through the relay sometimes answers a tool result with no
+            # content at all. Asking again usually works, and pydantic-ai would
+            # otherwise spend one of the turn's few output retries on each.
+            for _ in range(EMPTY_REPLY_RETRIES):
+                response = await super().request(messages, model_settings, model_request_parameters)
+                if response.parts:
+                    return response
+            return await super().request(messages, model_settings, model_request_parameters)
 
     return CloudChatModel
 

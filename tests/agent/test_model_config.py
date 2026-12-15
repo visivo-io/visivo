@@ -446,6 +446,49 @@ class TestCloudCompletionsAreNormalised:
 
         assert processed.usage.output_tokens == 0
 
+    def _replying(self, monkeypatch, *replies):
+        from pydantic_ai.messages import ModelResponse, TextPart
+        from pydantic_ai.models.openai import OpenAIChatModel
+
+        asked = []
+
+        async def answer(model, messages, settings, parameters):
+            asked.append(messages)
+            text = replies[min(len(asked), len(replies)) - 1]
+            return ModelResponse(parts=[TextPart(text)] if text else [])
+
+        monkeypatch.setattr(OpenAIChatModel, "request", answer)
+        return cloud_model.relay_model("https://core.example/api/inference", "tok"), asked
+
+    def _request(self, model):
+        import asyncio
+
+        from pydantic_ai.models import ModelRequestParameters
+
+        return asyncio.run(model.request([], None, ModelRequestParameters()))
+
+    def test_an_empty_reply_is_asked_again_before_the_loop_sees_it(self, monkeypatch):
+        model, asked = self._replying(monkeypatch, "", "", "Here it is.")
+
+        response = self._request(model)
+
+        assert response.parts[0].content == "Here it is."
+        assert len(asked) == 3
+
+    def test_a_reply_that_stays_empty_is_passed_on_after_the_retries(self, monkeypatch):
+        model, asked = self._replying(monkeypatch, "")
+
+        response = self._request(model)
+
+        assert response.parts == []
+        assert len(asked) == cloud_model.EMPTY_REPLY_RETRIES + 1
+
+    def test_a_reply_with_content_is_asked_once(self, monkeypatch):
+        model, asked = self._replying(monkeypatch, "Done.")
+
+        assert self._request(model).parts[0].content == "Done."
+        assert len(asked) == 1
+
     def test_a_relay_model_carries_its_headers(self):
         model = cloud_model.relay_model(
             "https://core.example/api/inference", "tok", headers={"Host": "core"}
