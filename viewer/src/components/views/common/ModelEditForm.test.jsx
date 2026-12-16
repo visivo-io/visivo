@@ -17,6 +17,9 @@ const mockState = {
   fetchSources: jest.fn(),
   setWorkspaceModelSqlDraft: jest.fn(),
   clearWorkspaceModelSqlDraft: jest.fn(),
+  fetchDefaults: jest.fn(),
+  sources: [{ name: 'warehouse' }, { name: 'lake' }],
+  defaults: { source_name: 'lake' },
 };
 jest.mock('../../../stores/store', () => ({
   __esModule: true,
@@ -30,6 +33,11 @@ jest.mock('@monaco-editor/react', () => ({
   default: ({ value, onChange }) => (
     <textarea aria-label="code" value={value || ''} onChange={e => onChange?.(e.target.value)} />
   ),
+}));
+
+const mockUseSourceSchema = jest.fn(() => ({ tables: [], tableColumns: {}, isLoading: false }));
+jest.mock('../../../hooks/useSourceSchema', () => ({
+  useSourceSchema: (...args) => mockUseSourceSchema(...args),
 }));
 
 // Functional RefSelector stub: exposes value + onChange so tests can pick a source ref.
@@ -622,5 +630,29 @@ describe('ModelEditForm — a Save that renames and edits (VIS-1538)', () => {
       'orders',
       expect.objectContaining({ name: 'orders', sql: 'select 2 as two' })
     );
+  });
+});
+
+describe('SQL completion source', () => {
+  const lastSchemaSource = () => mockUseSourceSchema.mock.calls.at(-1)[0];
+
+  it('completes against the model source', () => {
+    render(<ModelEditForm model={editModel()} onSave={jest.fn()} onCancel={jest.fn()} />);
+
+    expect(lastSchemaSource()).toBe('warehouse');
+  });
+
+  it('follows the source dropdown', () => {
+    render(<ModelEditForm model={editModel()} onSave={jest.fn()} onCancel={jest.fn()} />);
+
+    fireEvent.change(screen.getByTestId('ref-selector'), { target: { value: 'ref(lake)' } });
+
+    expect(lastSchemaSource()).toBe('lake');
+  });
+
+  it('uses the project default source when none is selected', () => {
+    render(<ModelEditForm model={null} onSave={jest.fn()} onCancel={jest.fn()} />);
+
+    expect(lastSchemaSource()).toBe('lake');
   });
 });

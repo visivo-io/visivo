@@ -74,12 +74,16 @@ const SQL_KEYWORDS = [
  * @param {Array} schemaData.tables - Array of table objects
  * @param {Object} schemaData.tableColumns - Map of table name to columns array
  * @param {Object} monaco - Monaco instance
+ * @param {Object} [options]
+ * @param {Function} [options.ownsModel] - Providers are global per language; return false
+ *   for a text model that belongs to another editor so it gets no suggestions from this schema.
  * @returns {Object} Monaco completion provider
  */
-export const createSQLCompletionProvider = (schemaData, monaco) => {
+export const createSQLCompletionProvider = (schemaData, monaco, { ownsModel } = {}) => {
   return {
     triggerCharacters: ['.', ' '],
     provideCompletionItems: (model, position) => {
+      if (ownsModel && !ownsModel(model)) return { suggestions: [] };
       const word = model.getWordUntilPosition(position);
       const range = {
         startLineNumber: position.lineNumber,
