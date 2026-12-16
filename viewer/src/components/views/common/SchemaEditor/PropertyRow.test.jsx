@@ -1390,7 +1390,7 @@ describe('PropertyRow', () => {
       );
       const row = screen.getByTestId('droppable-property-x');
       expect(row).toHaveAttribute('data-drag-eligible', 'true');
-      expect(row.className).toMatch(/ring-dashed/);
+      expect(row.className).toMatch(/outline-dashed/);
     });
 
     test('an INCOMPATIBLE drag kind (e.g. "canvas") does not highlight the row', () => {
@@ -1441,7 +1441,7 @@ describe('PropertyRow', () => {
         />
       );
       const row = screen.getByTestId('droppable-property-x');
-      expect(row.className).toMatch(/ring-primary-300/);
+      expect(row.className).toMatch(/outline-solid/);
     });
 
     test('isOver=true on a NON-droppable row never shows the ring (dropEnabled gates it too)', () => {

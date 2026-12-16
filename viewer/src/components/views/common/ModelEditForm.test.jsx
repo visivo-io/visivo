@@ -44,11 +44,12 @@ jest.mock('@monaco-editor/react', () => {
 });
 
 const mockDroppables = [];
+let mockActiveDrag = null;
 jest.mock('@dnd-kit/core', () => ({
   ...jest.requireActual('@dnd-kit/core'),
   useDroppable: args => {
     mockDroppables.push(args);
-    return { setNodeRef: () => {}, isOver: false, active: null };
+    return { setNodeRef: () => {}, isOver: false, active: mockActiveDrag };
   },
 }));
 const lastDroppable = predicate =>
@@ -741,6 +742,34 @@ describe("the preview table's add-field button", () => {
 describe('drop targets', () => {
   beforeEach(() => {
     mockDroppables.length = 0;
+    mockActiveDrag = null;
+  });
+
+  const dragging = type => {
+    mockActiveDrag = { data: { current: { type, name: 'x' } } };
+  };
+  const expressionOf = index =>
+    within(screen.getByTestId(`field-card-${index}`)).getByTestId('computed-col-expression');
+
+  it('nothing highlights before a drag starts', () => {
+    render(<ModelEditForm model={editModel()} onSave={jest.fn()} onCancel={jest.fn()} />);
+    expect(screen.getByTestId('model-sql-drop-zone')).not.toHaveAttribute('data-drop-state');
+    expect(expressionOf(0)).not.toHaveAttribute('data-drop-state');
+  });
+
+  it('a dragged column lights up the SQL editor and every field expression', () => {
+    dragging('column');
+    render(<ModelEditForm model={editModel()} onSave={jest.fn()} onCancel={jest.fn()} />);
+    expect(screen.getByTestId('model-sql-drop-zone')).toHaveAttribute('data-drop-state', 'available');
+    expect(expressionOf(0)).toHaveAttribute('data-drop-state', 'available');
+    expect(expressionOf(1)).toHaveAttribute('data-drop-state', 'available');
+  });
+
+  it('a dragged table lights up only the SQL editor', () => {
+    dragging('sourceTable');
+    render(<ModelEditForm model={editModel()} onSave={jest.fn()} onCancel={jest.fn()} />);
+    expect(screen.getByTestId('model-sql-drop-zone')).toHaveAttribute('data-drop-state', 'available');
+    expect(expressionOf(0)).not.toHaveAttribute('data-drop-state');
   });
 
   it('the SQL editor takes a dragged table or column at its cursor', () => {
