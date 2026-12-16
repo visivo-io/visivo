@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useCallback, useEffect, useRef } from 'react';
+import { dropTargetClass } from '../dropTargetStyles';
 import { useDroppable, useDraggable } from '@dnd-kit/core';
 import { PiTrash, PiCode, PiSliders } from 'react-icons/pi';
 import useStore from '../../../../stores/store';
@@ -489,9 +490,9 @@ export function PropertyRow({
       ref={dropEnabled ? setNodeRef : undefined}
       className={`flex flex-col gap-1.5 p-2.5 rounded-md transition-all duration-150 ${
         isDropTarget
-          ? 'bg-primary-50 ring-2 ring-primary-300'
+          ? dropTargetClass('over')
           : isDragEligibleForThisRow
-            ? 'bg-primary-50/40 ring-2 ring-dashed ring-primary-200'
+            ? dropTargetClass('available')
             : 'bg-gray-50 hover:bg-gray-100'
       }`}
       data-testid={droppable ? `droppable-property-${path}` : undefined}

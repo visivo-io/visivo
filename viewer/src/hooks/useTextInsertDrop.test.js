@@ -6,28 +6,40 @@ jest.mock('@dnd-kit/core', () => ({
   useDroppable: () => ({ setNodeRef: jest.fn(), ...mockDroppable }),
 }));
 
-const stateWhile = (isOver, type) => {
+const stateWhile = (isOver, type, disabled = false) => {
   mockDroppable = { isOver, active: type ? { data: { current: { type } } } : null };
-  return renderHook(() => useTextInsertDrop({ accepts: ['column'], onInsertText: jest.fn() }))
-    .result.current.dropState;
+  return renderHook(() =>
+    useTextInsertDrop({ accepts: ['column'], onInsertText: jest.fn(), disabled })
+  ).result.current.dropState;
 };
 
 describe('useTextInsertDrop', () => {
-  it('is valid while an accepted type is over it', () => {
-    expect(stateWhile(true, 'column')).toBe('valid');
+  it('shows it can take an accepted item as soon as the drag starts', () => {
+    expect(stateWhile(false, 'column')).toBe('available');
   });
 
-  it('is invalid while another type is over it', () => {
+  it('changes when the accepted item is over it', () => {
+    expect(stateWhile(true, 'column')).toBe('over');
+  });
+
+  it('stays quiet while an item it cannot take is dragged elsewhere', () => {
+    expect(stateWhile(false, 'chart')).toBeNull();
+  });
+
+  it('is invalid while an item it cannot take is over it', () => {
     expect(stateWhile(true, 'chart')).toBe('invalid');
   });
 
-  it('is quiet when nothing is over it', () => {
-    expect(stateWhile(false, 'column')).toBeNull();
+  it('is quiet with no drag, and when disabled', () => {
+    expect(stateWhile(false, null)).toBeNull();
+    expect(stateWhile(true, 'column', true)).toBeNull();
   });
 
-  it('maps each state to its highlight', () => {
-    expect(dropHighlightClass('valid')).toMatch(/ring-primary/);
-    expect(dropHighlightClass('invalid')).toMatch(/ring-highlight/);
+  it('maps each state to its highlight, as the build rail does', () => {
+    expect(dropHighlightClass('available')).toMatch(/outline-dashed/);
+    expect(dropHighlightClass('over')).toMatch(/outline-solid/);
+    expect(dropHighlightClass('over')).toMatch(/bg-primary-50/);
+    expect(dropHighlightClass('invalid')).toMatch(/outline-highlight/);
     expect(dropHighlightClass(null)).toBe('');
   });
 });

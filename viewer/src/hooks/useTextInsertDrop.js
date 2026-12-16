@@ -1,12 +1,14 @@
 import { useId } from 'react';
 import { useDroppable } from '@dnd-kit/core';
+import { dropTargetClass } from '../components/views/common/dropTargetStyles';
 
 export const TEXT_INSERT_DROP = 'text-insert';
 
 /**
  * Make a text input a drop target: a dragged item whose `type` is in `accepts`
- * puts its name in at the cursor (routed by WorkspaceDndContext). While a drag
- * is over it, `dropState` is 'valid' or 'invalid' so the input can highlight.
+ * puts its name in at the cursor (routed by WorkspaceDndContext). `dropState`
+ * is 'available' while an accepted item is being dragged anywhere, 'over' while
+ * it is over this input, and 'invalid' while another item is over it.
  */
 export default function useTextInsertDrop({ accepts, onInsertText, disabled = false }) {
   const id = useId();
@@ -17,12 +19,12 @@ export default function useTextInsertDrop({ accepts, onInsertText, disabled = fa
   });
   const draggedType = active?.data?.current?.type;
   let dropState = null;
-  if (isOver && draggedType) dropState = accepts.includes(draggedType) ? 'valid' : 'invalid';
+  if (!disabled && draggedType) {
+    const accepted = accepts.includes(draggedType);
+    if (isOver) dropState = accepted ? 'over' : 'invalid';
+    else if (accepted) dropState = 'available';
+  }
   return { setNodeRef, dropState };
 }
 
-export const dropHighlightClass = dropState => {
-  if (dropState === 'valid') return 'ring-2 ring-primary-400 bg-primary-50';
-  if (dropState === 'invalid') return 'ring-2 ring-highlight-400';
-  return '';
-};
+export const dropHighlightClass = dropTargetClass;
