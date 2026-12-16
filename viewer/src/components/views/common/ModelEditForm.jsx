@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import useFormBaseline from '../../../hooks/useFormBaseline';
 import SqlMonacoEditor from '../../explorer/SqlMonacoEditor';
 import { resolveModelSourceName } from '../../../utils/resolveModelSourceName';
@@ -7,12 +7,20 @@ import RefSelector from './RefSelector';
 import { FormInput, FormAlert, FormLayout, FormFooter } from '../../styled/FormComponents';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import AddIcon from '@mui/icons-material/Add';
-import RemoveIcon from '@mui/icons-material/Remove';
+import RepeatableItemCard from './RepeatableItemCard';
 import { getTypeByValue } from './objectTypeConfigs';
 import FieldExpressionEditor, { FieldTypeBadge } from './FieldExpressionEditor';
 import { getSourceDialect } from '../../../stores/explorerStore';
 import useRenameFlow from '../../../hooks/useRenameFlow';
 import RenameImpactDialog from '../workspace/RenameImpactDialog';
+
+const toFieldList = (dimensions = [], metrics = []) => [
+  ...metrics.map(f => ({ ...f, kind: 'metric' })),
+  ...dimensions.map(f => ({ ...f, kind: 'dimension' })),
+];
+
+const fieldsOfKind = (fields, kind) =>
+  fields.filter(f => f.kind === kind).map(({ kind: _kind, ...field }) => field);
 
 /**
  * ModelEditForm - Form for creating/editing SqlModel
@@ -25,8 +33,6 @@ import RenameImpactDialog from '../workspace/RenameImpactDialog';
  *   options.applyToParent: (parentConfig, embeddedConfig) => newParentConfig
  */
 const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyChange }) => {
-  // The open field row, as {kind, index}; UI-only, not an unsaved change.
-  const [expandedField, setExpandedField] = useState(null);
   const validateExpression = useStore(state => state.validateExplorerExpression);
   const fieldRequests = useStore(state => state.workspaceModelFieldRequests);
   const takeWorkspaceModelFieldRequests = useStore(
@@ -53,8 +59,10 @@ const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyC
   });
   const [sql, setSql] = useState('');
   const [source, setSource] = useState(null); // Stored as ref(name) format
-  const [dimensions, setDimensions] = useState([]);
-  const [metrics, setMetrics] = useState([]);
+  // One list, so a field whose detected type changes keeps its place and focus.
+  const [fields, setFields] = useState([]);
+  const dimensions = useMemo(() => fieldsOfKind(fields, 'dimension'), [fields]);
+  const metrics = useMemo(() => fieldsOfKind(fields, 'metric'), [fields]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -81,40 +89,33 @@ const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyC
     [validateExpression, sourceDialect]
   );
 
-  const listOf = kind => (kind === 'metric' ? metrics : dimensions);
-  const setListOf = kind => (kind === 'metric' ? setMetrics : setDimensions);
-  const updateField = (kind, index, patch) =>
-    setListOf(kind)(listOf(kind).map((f, i) => (i === index ? { ...f, ...patch } : f)));
-  const removeField = (kind, index) => {
-    setListOf(kind)(listOf(kind).filter((_, i) => i !== index));
-    setExpandedField(null);
+  const updateField = (index, patch) =>
+    setFields(current => current.map((f, i) => (i === index ? { ...f, ...patch } : f)));
+  const removeField = index => setFields(current => current.filter((_, i) => i !== index));
+  const formRef = useRef(null);
+  const revealNewFieldRef = useRef(false);
+  useEffect(() => {
+    if (!revealNewFieldRef.current || fields.length === 0) return;
+    revealNewFieldRef.current = false;
+    const card = formRef.current?.querySelector(`[data-testid="field-card-${fields.length - 1}"]`);
+    card?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    card?.querySelector('input')?.focus({ preventScroll: true });
+  }, [fields.length]);
+  const appendBlankFields = count => {
+    revealNewFieldRef.current = true;
+    setFields(current => [
+      ...current,
+      ...Array.from({ length: count }, () => ({ kind: 'dimension', name: '', expression: '' })),
+    ]);
   };
-  const moveField = (kind, index, toKind) => {
-    if (kind === toKind) return;
-    const field = listOf(kind)[index];
-    if (!field) return;
-    setListOf(kind)(listOf(kind).filter((_, i) => i !== index));
-    setListOf(toKind)([...listOf(toKind), field]);
-    if (expandedField?.kind === kind && expandedField?.index === index) {
-      setExpandedField({ kind: toKind, index: listOf(toKind).length });
-    }
-  };
-  const addField = () => {
-    setDimensions([...dimensions, { name: '', expression: '' }]);
-    setExpandedField({ kind: 'dimension', index: dimensions.length });
-  };
-  const fields = [
-    ...metrics.map((field, index) => ({ kind: 'metric', index, field })),
-    ...dimensions.map((field, index) => ({ kind: 'dimension', index, field })),
-  ];
+  const addField = () => appendBlankFields(1);
 
   // VIS-1133: the saved model, as form state.
   const applyValues = useCallback(values => {
     setName(values.name);
     setSql(values.sql);
     setSource(values.source);
-    setDimensions(values.dimensions);
-    setMetrics(values.metrics);
+    setFields(toFieldList(values.dimensions, values.metrics));
   }, []);
   // Per-object drafts: unsaved edits survive navigating away and reloads.
   const draftKey = !isCreate && model?.name ? `model:${model.name}` : undefined;
@@ -142,11 +143,8 @@ const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyC
   useEffect(() => {
     if (isCreate || !model?.name || !fieldRequests?.[model.name]) return;
     const count = takeWorkspaceModelFieldRequests(model.name);
-    if (!count) return;
-    const blanks = Array.from({ length: count }, () => ({ name: '', expression: '' }));
-    setDimensions([...dimensions, ...blanks]);
-    setExpandedField({ kind: 'dimension', index: dimensions.length + count - 1 });
-  }, [isCreate, model?.name, fieldRequests, takeWorkspaceModelFieldRequests, dimensions]);
+    if (count) appendBlankFields(count);
+  }, [isCreate, model?.name, fieldRequests, takeWorkspaceModelFieldRequests]);
 
   const dirty = isDirtyAgainst({ name, sql, source, dimensions, metrics });
 
@@ -263,7 +261,7 @@ const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyC
     // `flex h-full flex-col` so FormLayout's `flex-1 overflow-y-auto` gets a
     // height to fill — the other leaf forms return a fragment and inherit that
     // from the rail, but this one owns a <form> element in between.
-    <form onSubmit={handleFormSubmit} className="flex h-full flex-col">
+    <form ref={formRef} onSubmit={handleFormSubmit} className="flex h-full flex-col">
       {rename.dialogProps && <RenameImpactDialog {...rename.dialogProps} />}
       <FormLayout>
         {error && <FormAlert variant="error">{error}</FormAlert>}
@@ -380,71 +378,33 @@ const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyC
                 dimension.
               </p>
             ) : (
-              <div className="space-y-1">
-                {fields.map(({ kind, index, field }) => {
-                  const typeConfig = getTypeByValue(kind);
-                  const Icon = typeConfig?.icon;
-                  const isOpen = expandedField?.kind === kind && expandedField?.index === index;
-                  return (
-                    <div key={`${kind}-${index}`} className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setExpandedField(isOpen ? null : { kind, index })}
-                          className={`flex-1 min-w-0 flex items-center gap-2 px-3 py-2 rounded-md border transition-colors text-left ${typeConfig?.colors?.node || 'bg-gray-50 border-gray-200'} ${typeConfig?.colors?.bgHover || 'hover:bg-gray-100'}`}
-                        >
-                          {Icon && <Icon fontSize="small" className={typeConfig?.colors?.text || 'text-gray-600'} />}
-                          <span className={`text-sm font-medium truncate ${typeConfig?.colors?.text || 'text-gray-700'}`}>
-                            {field.name || 'New field'}
-                          </span>
-                          <span className="ml-auto flex-shrink-0">
-                            <FieldTypeBadge type={kind} />
-                          </span>
-                          <ChevronRightIcon fontSize="small" className={`flex-shrink-0 ${typeConfig?.colors?.text || 'text-gray-600'}`} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => removeField(kind, index)}
-                          className="p-1 text-red-500 hover:text-red-700 hover:bg-red-50 rounded transition-colors"
-                          title="Remove field"
-                        >
-                          <RemoveIcon fontSize="small" />
-                        </button>
-                      </div>
-                      {isOpen && (
-                        <div
-                          className="space-y-3 rounded-md border border-gray-200 bg-gray-50 p-3"
-                          data-testid="field-editor"
-                        >
-                          <FieldExpressionEditor
-                            name={field.name || ''}
-                            expression={field.expression || ''}
-                            onNameChange={next => updateField(kind, index, { name: next })}
-                            onExpressionChange={next =>
-                              updateField(kind, index, { expression: next })
-                            }
-                            onValidate={validateField}
-                            onTypeDetected={type => moveField(kind, index, type)}
-                          />
-                          <div>
-                            <label className="mb-1 block text-xs font-medium text-secondary-600">
-                              Description <span className="font-normal text-gray-400">(optional)</span>
-                            </label>
-                            <FormInput
-                              type="text"
-                              value={field.description || ''}
-                              onChange={e =>
-                                updateField(kind, index, { description: e.target.value })
-                              }
-                              data-testid="field-description"
-                            />
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+              fields.map((field, index) => (
+                <RepeatableItemCard
+                  key={index}
+                  title={field.name || `Field ${index + 1}`}
+                  headerExtra={<FieldTypeBadge type={field.kind} />}
+                  onRemove={() => removeField(index)}
+                  removeTitle="Remove field"
+                  data-testid={`field-card-${index}`}
+                >
+                  <FieldExpressionEditor
+                    variant="panel"
+                    name={field.name || ''}
+                    expression={field.expression || ''}
+                    onNameChange={next => updateField(index, { name: next })}
+                    onExpressionChange={next => updateField(index, { expression: next })}
+                    onValidate={validateField}
+                    onTypeDetected={kind => updateField(index, { kind })}
+                  />
+                  <FormInput
+                    id={`field-description-${index}`}
+                    label="Description (optional)"
+                    value={field.description || ''}
+                    onChange={e => updateField(index, { description: e.target.value })}
+                    data-testid="field-description"
+                  />
+                </RepeatableItemCard>
+              ))
             )}
           </div>
         )}
