@@ -197,6 +197,9 @@ const createWorkspaceSlice = (set, get) => ({
   // reseed its own baseline from the discarded text. The editor clears this on
   // unmount, so a non-editing preview falls back to the saved SQL.
   workspaceModelSqlDraft: null,
+  // Fields added from the model preview, waiting for the rail's ModelEditForm to take them
+  // into its form state (so the rail's Save persists them). `[{ model, name, expression, type }]`.
+  workspaceModelPendingFields: [],
 
   // Outline tree (right-rail Outline tab, VIS-793 / Track F F-3) ------------
   // Selected node key — `'dashboard'` | `'row.N'` | `'row.N.item.M'`. Defaults
@@ -863,6 +866,22 @@ const createWorkspaceSlice = (set, get) => ({
   setWorkspaceModelSqlDraft: (name, sql) => {
     if (!name) return;
     set({ workspaceModelSqlDraft: { name, sql: sql ?? '' } });
+  },
+
+  queueWorkspaceModelField: (model, field) => {
+    if (!model || !field?.name) return;
+    set(state => ({
+      workspaceModelPendingFields: [...state.workspaceModelPendingFields, { ...field, model }],
+    }));
+  },
+
+  takeWorkspaceModelFields: (model) => {
+    const pending = get().workspaceModelPendingFields;
+    const taken = pending.filter(f => f.model === model);
+    if (taken.length) {
+      set({ workspaceModelPendingFields: pending.filter(f => f.model !== model) });
+    }
+    return taken;
   },
 
   // Drop the live SQL draft (editor unmount). Name-guarded so a stale unmount

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import CircularProgress from '@mui/material/CircularProgress';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import { PiPencilSimple } from 'react-icons/pi';
@@ -7,6 +7,29 @@ import { useModelQueryJob } from '../../../hooks/useModelQueryJob';
 import { resolveModelSourceName } from '../../../utils/resolveModelSourceName';
 import FieldPill from '../common/FieldPill';
 import DraggableTh from '../common/DraggableTh';
+import DataTable from '../../common/DataTable';
+import DataTableHeader from '../../common/DataTableHeader';
+import ColumnProfilePanel from '../../explorer/ColumnProfilePanel';
+import AddComputedColumnPopover from '../../explorer/AddComputedColumnPopover';
+import { inferColumnTypes } from '../../../utils/inferColumnTypes';
+import { computeColumnProfile } from '../../../utils/computeColumnProfile';
+import { getSourceDialect } from '../../../stores/explorerStore';
+
+const ModelPreviewColumnHeader = ({ column, sorting, onSortChange, onInfoClick }) => (
+  <DraggableTh
+    as="div"
+    name={column.name}
+    sourceType="model-preview"
+    dataTestId={`model-preview-col-${column.name}`}
+  >
+    <DataTableHeader
+      column={column}
+      sorting={sorting}
+      onSortChange={onSortChange}
+      onInfoClick={onInfoClick}
+    />
+  </DraggableTh>
+);
 
 /**
  * SemanticFieldsStrip — the model's dimension + metric pills (VIS-1009 secondary).
@@ -17,7 +40,7 @@ import DraggableTh from '../common/DraggableTh';
  * chrome to a plain SQL model.
  */
 
-const SemanticFieldsStrip = ({ modelName }) => {
+const ModelFieldsToolbar = ({ modelName, summary, onAddField, onValidate }) => {
   const dimensions = useStore(s => s.dimensions);
   const metrics = useStore(s => s.metrics);
   const fetchDimensions = useStore(s => s.fetchDimensions);
@@ -52,15 +75,19 @@ const SemanticFieldsStrip = ({ modelName }) => {
     [metrics, modelName]
   );
 
-  if (ownedDimensions.length === 0 && ownedMetrics.length === 0) return null;
+  const existingNames = useMemo(
+    () => new Set([...ownedDimensions, ...ownedMetrics].map(f => f.name)),
+    [ownedDimensions, ownedMetrics]
+  );
 
   return (
     <div
       data-testid="model-semantic-fields"
-      className="flex flex-wrap items-center gap-1.5 border-b border-gray-200 px-4 py-2"
+      className="flex flex-wrap items-center gap-1.5 border-b border-gray-200 bg-secondary-50 px-4 py-2"
     >
+      {summary}
       <span className="mr-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
-        Fields
+        Metrics / Dimensions
       </span>
       {ownedDimensions.map(d => (
         <FieldPill
@@ -78,6 +105,17 @@ const SemanticFieldsStrip = ({ modelName }) => {
           data-testid={`model-field-pill-metric-${m.name}`}
         />
       ))}
+      {ownedDimensions.length === 0 && ownedMetrics.length === 0 && (
+        <span className="text-[11px] text-gray-400">None yet</span>
+      )}
+      <div className="ml-auto">
+        <AddComputedColumnPopover
+          onAdd={onAddField}
+          onValidate={onValidate}
+          existingNames={existingNames}
+          placement="below"
+        />
+      </div>
     </div>
   );
 };
@@ -160,6 +198,31 @@ const ModelPreview = ({ activeObject, record: providedRecord }) => {
   );
 
   const [hasRun, setHasRun] = useState(false);
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(1000);
+  const [profileColumn, setProfileColumn] = useState(null);
+  const validateExpression = useStore(s => s.validateExplorerExpression);
+  const queueWorkspaceModelField = useStore(s => s.queueWorkspaceModelField);
+
+  const sourceDialect = useMemo(
+    () =>
+      getSourceDialect(
+        sourceName,
+        (Array.isArray(sources) ? sources : []).map(s => ({
+          name: s.name,
+          type: s.config?.type || s.type,
+        }))
+      ),
+    [sourceName, sources]
+  );
+  const handleValidateField = useCallback(
+    expression => validateExpression?.(expression, sourceDialect),
+    [validateExpression, sourceDialect]
+  );
+  const handleAddField = useCallback(
+    field => queueWorkspaceModelField?.(modelName, field),
+    [queueWorkspaceModelField, modelName]
+  );
 
   const handleRun = () => {
     if (!sourceName || !sql) return;
@@ -173,6 +236,23 @@ const ModelPreview = ({ activeObject, record: providedRecord }) => {
     if (Array.isArray(rows) && rows.length > 0) return Object.keys(rows[0]);
     return [];
   }, [result, rows]);
+  const tableColumns = useMemo(() => inferColumnTypes(columns, rows), [columns, rows]);
+  const totalRowCount = result?.row_count || rows.length;
+  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+  const pageRows = useMemo(
+    () => rows.slice(page * pageSize, (page + 1) * pageSize),
+    [rows, page, pageSize]
+  );
+  const selectedProfile = useMemo(() => {
+    if (!profileColumn || !rows.length) return null;
+    const colDef = tableColumns.find(c => c.name === profileColumn);
+    return colDef ? computeColumnProfile(profileColumn, colDef, rows) : null;
+  }, [profileColumn, rows, tableColumns]);
+
+  useEffect(() => {
+    setPage(0);
+    setProfileColumn(null);
+  }, [result]);
 
   if (!config) {
     return (
@@ -215,7 +295,20 @@ const ModelPreview = ({ activeObject, record: providedRecord }) => {
         </button>
       </div>
 
-      <SemanticFieldsStrip modelName={config.name || name} />
+      <ModelFieldsToolbar
+        modelName={config.name || name}
+        onAddField={handleAddField}
+        onValidate={handleValidateField}
+        summary={
+          status === 'completed' && !error && hasRun ? (
+            <span className="mr-3 text-[11px] text-gray-500" data-testid="model-preview-summary">
+              {totalRowCount.toLocaleString()} row{totalRowCount !== 1 ? 's' : ''}
+              {result?.truncated ? ' (truncated)' : ''}
+              {result?.execution_time_ms ? ` · ${result.execution_time_ms}ms` : ''}
+            </span>
+          ) : null
+        }
+      />
 
       {/* shell-ia #9: this pane used to duplicate the SQL right rail's
           `ModelEditForm` already edits, in a second, read-only Monaco
@@ -230,13 +323,13 @@ const ModelPreview = ({ activeObject, record: providedRecord }) => {
         Edit this model's SQL in the right rail — this pane runs it and shows results.
       </div>
 
-      <div data-testid="model-preview-results" className="flex-1 min-h-0 overflow-auto p-3">
+      <div data-testid="model-preview-results" className="flex flex-1 min-h-0 overflow-hidden">
         {!hasRun ? (
-          <div className="flex h-full items-center justify-center text-center">
+          <div className="flex h-full flex-1 items-center justify-center text-center">
             <span className="text-sm text-gray-500">Run the query to preview results.</span>
           </div>
         ) : isRunning ? (
-          <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
+          <div className="flex h-full flex-1 flex-col items-center justify-center gap-3 text-center">
             <CircularProgress size={32} />
             <span className="text-sm text-gray-600">{progressMessage || 'Running query…'}</span>
             <div className="h-1.5 w-48 overflow-hidden rounded-full bg-gray-200">
@@ -249,42 +342,38 @@ const ModelPreview = ({ activeObject, record: providedRecord }) => {
         ) : error ? (
           <div
             data-testid="model-preview-error"
-            className="rounded bg-highlight-50 p-3 font-mono text-sm text-highlight-700"
+            className="m-3 h-fit flex-1 overflow-auto rounded bg-highlight-50 p-3 font-mono text-sm text-highlight-700"
           >
             {typeof error === 'string' ? error : error?.message || String(error)}
           </div>
         ) : status === 'completed' && columns.length > 0 ? (
-          <table className="min-w-full border-collapse text-left text-[12px]">
-            <thead>
-              <tr className="border-b border-gray-200 bg-gray-50">
-                {columns.map(col => (
-                  <DraggableTh
-                    key={col}
-                    as="th"
-                    name={col}
-                    sourceType="model-preview"
-                    className="px-3 py-1.5 font-semibold text-gray-700"
-                    dataTestId={`model-preview-col-${col}`}
-                  >
-                    {col}
-                  </DraggableTh>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.slice(0, 200).map((row, ri) => (
-                <tr key={ri} className="border-b border-gray-100">
-                  {columns.map(col => (
-                    <td key={col} className="px-3 py-1 font-mono text-gray-800">
-                      {row[col] === null || row[col] === undefined ? '' : String(row[col])}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <>
+            <div className="flex-1 min-w-0">
+              <DataTable
+                variant="flush"
+                columns={tableColumns}
+                rows={pageRows}
+                totalRowCount={totalRowCount}
+                page={page}
+                pageSize={pageSize}
+                pageCount={pageCount}
+                onPageChange={setPage}
+                onPageSizeChange={setPageSize}
+                onColumnProfileRequest={setProfileColumn}
+                height="100%"
+                HeaderComponent={ModelPreviewColumnHeader}
+              />
+            </div>
+            <ColumnProfilePanel
+              column={profileColumn}
+              profile={selectedProfile}
+              rowCount={totalRowCount}
+              onClose={() => setProfileColumn(null)}
+              isOpen={!!profileColumn && !!selectedProfile}
+            />
+          </>
         ) : (
-          <div className="flex h-full items-center justify-center text-center">
+          <div className="flex h-full flex-1 items-center justify-center text-center">
             <span className="text-sm text-gray-500">Query returned no rows.</span>
           </div>
         )}

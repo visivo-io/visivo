@@ -13,6 +13,7 @@ const AddComputedColumnPopover = ({
   editColumn,
   onEditClose,
   anchorElement,
+  placement = 'above',
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [name, setName] = useState('');
@@ -43,10 +44,10 @@ const AddComputedColumnPopover = ({
     if (!el) return;
     const rect = el.getBoundingClientRect();
     setPopoverPos({
-      top: rect.top,
+      top: placement === 'below' ? rect.bottom + 4 : rect.top,
       left: rect.right,
     });
-  }, [isOpen, isEditMode, anchorElement]);
+  }, [isOpen, isEditMode, anchorElement, placement]);
 
   // Keep a ref to the latest handleCancel so outside-click always uses current version
   const handleCancelRef = useRef(null);
@@ -125,7 +126,7 @@ const AddComputedColumnPopover = ({
       style={{
         top: popoverPos.top,
         left: popoverPos.left,
-        transform: 'translate(-100%, -100%)',
+        transform: placement === 'below' ? 'translate(-100%, 0)' : 'translate(-100%, -100%)',
       }}
       data-testid="add-computed-column-popover"
     >

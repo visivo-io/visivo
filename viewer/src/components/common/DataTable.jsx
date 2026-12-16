@@ -43,7 +43,10 @@ const DataTable = ({
   mergeRowColumns,
   // Optional array of column IDs to stick to the left when scrolling horizontally
   stickyLeftColumns,
+  // 'card' draws its own border, rounding and shadow; 'flush' is for a pane that already has a border
+  variant = 'card',
 }) => {
+  const frame = variant === 'flush' ? '' : ' border border-secondary-200 rounded-lg shadow-sm';
   const parentRef = useRef(null);
 
   // Adaptive column sizing: distributes columns to fit container when natural
@@ -150,7 +153,7 @@ const DataTable = ({
   if (isLoading) {
     return (
       <div
-        className="flex flex-col items-center justify-center h-full w-full max-w-full border border-secondary-200 rounded-lg overflow-hidden bg-white shadow-sm"
+        className={`flex flex-col items-center justify-center h-full w-full max-w-full overflow-hidden bg-white${frame}`}
         style={{ height }}
       >
         <PiSpinner className="animate-spin text-primary-400 mb-2" size={24} />
@@ -163,7 +166,7 @@ const DataTable = ({
   if (!columns.length || !rows.length) {
     return (
       <div
-        className="flex flex-col items-center justify-center h-full w-full max-w-full border border-secondary-200 rounded-lg overflow-hidden bg-white shadow-sm"
+        className={`flex flex-col items-center justify-center h-full w-full max-w-full overflow-hidden bg-white${frame}`}
         style={{ height }}
       >
         <span className="text-sm text-secondary-400">No data available</span>
@@ -182,7 +185,9 @@ const DataTable = ({
     // horizontally inside this container instead of being clipped by the
     // parent item div's overflow:hidden. See B15.
     <div
-      className="flex flex-col w-full max-w-full border border-secondary-200 rounded-lg overflow-hidden bg-white shadow-sm"
+      data-testid="data-table"
+      data-variant={variant}
+      className={`flex flex-col w-full max-w-full overflow-hidden bg-white${frame}`}
       style={{ height }}
     >
       {/* Query progress indicator */}

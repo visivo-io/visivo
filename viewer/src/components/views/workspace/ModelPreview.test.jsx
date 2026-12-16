@@ -11,12 +11,20 @@
  * imported by this component at all.
  */
 import React from 'react';
-import { render, screen, act, fireEvent } from '@testing-library/react';
+import { render, screen, act, fireEvent, waitFor } from '@testing-library/react';
 import ModelPreview from './ModelPreview';
 import useStore from '../../../stores/store';
 
 const mockExecuteQuery = jest.fn(() => Promise.resolve('job-1'));
 let mockJobState;
+jest.mock('@tanstack/react-virtual', () => ({
+  useVirtualizer: ({ count }) => ({
+    getTotalSize: () => count * 36,
+    getVirtualItems: () =>
+      Array.from({ length: count }, (_, i) => ({ index: i, start: i * 36, size: 36, key: i })),
+  }),
+}));
+
 jest.mock('../../../hooks/useModelQueryJob', () => ({
   useModelQueryJob: () => mockJobState,
 }));
@@ -137,8 +145,7 @@ describe('ModelPreview (VIS-801)', () => {
     fireEvent.click(screen.getByTestId('model-preview-run'));
 
     const header = screen.getByTestId('model-preview-col-amount');
-    expect(header.tagName).toBe('TH');
-    // The grab affordance is proof it's the draggable wrapper, not a plain <th>.
+    // The grab affordance is proof it's the draggable wrapper.
     expect(header.className).toContain('cursor-grab');
     expect(header).toHaveTextContent('amount');
   });
@@ -206,13 +213,15 @@ describe('ModelPreview (VIS-801)', () => {
     expect(() =>
       render(<ModelPreview activeObject={{ type: 'model', name: 'orders' }} />)
     ).not.toThrow();
-    expect(screen.queryByTestId('model-semantic-fields')).not.toBeInTheDocument();
+    expect(screen.getByText('None yet')).toBeInTheDocument();
   });
 
-  test('omits the Semantic Fields strip for a model that owns no fields', () => {
+  test('a model that owns no fields shows none, with the Add field button', () => {
     seed([{ name: 'orders', config: { sql: 'SELECT 1', source: '${ref(db)}' } }], [{ name: 'db' }]);
     render(<ModelPreview activeObject={{ type: 'model', name: 'orders' }} />);
-    expect(screen.queryByTestId('model-semantic-fields')).not.toBeInTheDocument();
+    expect(screen.getByText('Metrics / Dimensions')).toBeInTheDocument();
+    expect(screen.getByText('None yet')).toBeInTheDocument();
+    expect(screen.getByTitle('Add field')).toBeInTheDocument();
   });
 
   // Every real fetch action writes a FRESH array even when the backend
@@ -456,14 +465,38 @@ describe('ModelPreview (VIS-801)', () => {
     expect(screen.getByTestId('model-preview-results')).toHaveTextContent('Running query…');
   });
 
-  test('renders a null/undefined cell value as an empty string, not the literal word "null"', () => {
+  test('renders results in the shared table, null cells marked as the explorer marks them', () => {
     mockJobState.status = 'completed';
-    mockJobState.result = { columns: ['a', 'b'], rows: [{ a: null, b: undefined }] };
+    mockJobState.result = { columns: ['a', 'b'], rows: [{ a: null, b: 'x' }], row_count: 1 };
     seed([{ name: 'orders', config: { sql: 'SELECT 1', source: '${ref(db)}' } }], [{ name: 'db' }]);
     render(<ModelPreview activeObject={{ type: 'model', name: 'orders' }} />);
     fireEvent.click(screen.getByTestId('model-preview-run'));
-    const cells = screen.getAllByRole('cell');
-    expect(cells.map(c => c.textContent)).toEqual(['', '']);
+    expect(screen.getByText('null')).toHaveClass('italic');
+    expect(screen.getByText('x')).toBeInTheDocument();
+    expect(screen.getByTestId('model-preview-summary')).toHaveTextContent('1 row');
+  });
+
+  test('a field added in the preview is queued for the model editor', async () => {
+    const validate = jest.fn(async () => ({ valid: true, detectedType: 'metric' }));
+    seed([{ name: 'orders', config: { sql: 'SELECT 1', source: '${ref(db)}' } }], [{ name: 'db' }]);
+    act(() => {
+      useStore.setState({ validateExplorerExpression: validate, workspaceModelPendingFields: [] });
+    });
+    render(<ModelPreview activeObject={{ type: 'model', name: 'orders' }} />);
+
+    fireEvent.click(screen.getByTitle('Add field'));
+    fireEvent.change(screen.getByTestId('computed-col-name'), { target: { value: 'total' } });
+    fireEvent.change(screen.getByTestId('computed-col-expression'), {
+      target: { value: 'SUM(amount)' },
+    });
+    await waitFor(() => expect(screen.getByTestId('detected-type-badge')).toHaveTextContent('Metric'), {
+      timeout: 2000,
+    });
+    fireEvent.click(screen.getByTestId('add-btn'));
+
+    expect(useStore.getState().workspaceModelPendingFields).toEqual([
+      { model: 'orders', name: 'total', expression: 'SUM(amount)', type: 'metric' },
+    ]);
   });
 
   test('the Run button is disabled (and executeQuery never called) when the record has no SQL', () => {

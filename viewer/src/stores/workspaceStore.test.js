@@ -2801,3 +2801,35 @@ describe('workspace pivot draft actions (VIS-1008)', () => {
     expect(result.success).toBe(true);
   });
 });
+
+describe('pending model fields', () => {
+  beforeEach(() => {
+    act(() => useStore.setState({ workspaceModelPendingFields: [] }));
+  });
+
+  it('queues a field per model and hands back only that model', () => {
+    const { queueWorkspaceModelField, takeWorkspaceModelFields } = useStore.getState();
+    act(() => {
+      queueWorkspaceModelField('orders', { name: 'total', expression: 'SUM(a)', type: 'metric' });
+      queueWorkspaceModelField('users', { name: 'n', expression: 'name', type: 'dimension' });
+    });
+
+    let taken;
+    act(() => {
+      taken = takeWorkspaceModelFields('orders');
+    });
+
+    expect(taken).toEqual([{ model: 'orders', name: 'total', expression: 'SUM(a)', type: 'metric' }]);
+    expect(useStore.getState().workspaceModelPendingFields).toEqual([
+      { model: 'users', name: 'n', expression: 'name', type: 'dimension' },
+    ]);
+  });
+
+  it('ignores a field without a model or a name', () => {
+    act(() => {
+      useStore.getState().queueWorkspaceModelField(null, { name: 'x' });
+      useStore.getState().queueWorkspaceModelField('orders', { expression: 'x' });
+    });
+    expect(useStore.getState().workspaceModelPendingFields).toEqual([]);
+  });
+});

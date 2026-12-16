@@ -28,6 +28,8 @@ const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyC
   // The open field row, as {kind, index}; UI-only, not an unsaved change.
   const [expandedField, setExpandedField] = useState(null);
   const validateExpression = useStore(state => state.validateExplorerExpression);
+  const pendingFields = useStore(state => state.workspaceModelPendingFields);
+  const takeWorkspaceModelFields = useStore(state => state.takeWorkspaceModelFields);
   const deleteModel = useStore(state => state.deleteModel);
   const checkCommitStatus = useStore(state => state.checkCommitStatus);
   const fetchSources = useStore(state => state.fetchSources);
@@ -133,6 +135,17 @@ const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyC
     // Re-seeding on `seed` would wipe the user's in-progress edits.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [model]);
+
+  useEffect(() => {
+    if (isCreate || !model?.name || !takeWorkspaceModelFields) return;
+    if (!pendingFields?.some(f => f.model === model.name)) return;
+    const taken = takeWorkspaceModelFields(model.name);
+    const toEntry = ({ name: fieldName, expression }) => ({ name: fieldName, expression });
+    const newMetrics = taken.filter(f => f.type === 'metric').map(toEntry);
+    const newDimensions = taken.filter(f => f.type !== 'metric').map(toEntry);
+    if (newMetrics.length) setMetrics(current => [...current, ...newMetrics]);
+    if (newDimensions.length) setDimensions(current => [...current, ...newDimensions]);
+  }, [isCreate, model?.name, pendingFields, takeWorkspaceModelFields]);
 
   const dirty = isDirtyAgainst({ name, sql, source, dimensions, metrics });
 
