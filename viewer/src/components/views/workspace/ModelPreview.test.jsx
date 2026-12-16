@@ -11,7 +11,7 @@
  * imported by this component at all.
  */
 import React from 'react';
-import { render, screen, act, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, act, fireEvent } from '@testing-library/react';
 import ModelPreview from './ModelPreview';
 import useStore from '../../../stores/store';
 
