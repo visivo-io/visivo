@@ -216,7 +216,7 @@ describe('ExplorationPromoteModal', () => {
     ]);
     render(<ExplorationPromoteModal explorationId="exp_1" onClose={jest.fn()} />);
     expect(await screen.findByText('MODELS')).toBeInTheDocument();
-    expect(screen.getByText('FIELDS')).toBeInTheDocument();
+    expect(screen.getByText('METRICS / DIMENSIONS')).toBeInTheDocument();
     expect(screen.getByText('INSIGHTS')).toBeInTheDocument();
     expect(screen.getByText('CHART')).toBeInTheDocument();
   });
