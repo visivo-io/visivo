@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import useTextInsertDrop, { dropHighlightClass } from '../../../hooks/useTextInsertDrop';
+import useTextInsertDrop from '../../../hooks/useTextInsertDrop';
+import DropTargetOverlay from './DropTargetOverlay';
 import useFormBaseline from '../../../hooks/useFormBaseline';
 import SqlMonacoEditor from '../../explorer/SqlMonacoEditor';
 import { resolveModelSourceName } from '../../../utils/resolveModelSourceName';
@@ -306,7 +307,7 @@ const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyC
             ref={setSqlDropRef}
             data-testid="model-sql-drop-zone"
             data-drop-state={sqlDropState || undefined}
-            className={`border border-gray-300 rounded-md overflow-hidden ${dropHighlightClass(sqlDropState)}`}
+            className="relative border border-gray-300 rounded-md overflow-hidden"
           >
             <SqlMonacoEditor
               onMount={handleSqlEditorMount}
@@ -319,6 +320,12 @@ const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyC
                 folding: false,
                 lineDecorationsWidth: 12,
               }}
+            />
+            <DropTargetOverlay
+              state={sqlDropState}
+              label="Insert at cursor"
+              tone="dark"
+              testId="model-sql-drop-overlay"
             />
           </div>
           <p className="text-xs text-gray-500">

@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useDroppable } from '@dnd-kit/core';
-import { dropTargetClass, dropTargetState } from '../views/common/dropTargetStyles';
+import { dropTargetState } from '../views/common/dropTargetStyles';
+import DropTargetOverlay from '../views/common/DropTargetOverlay';
 import { PiPlay, PiStop, PiX, PiKeyboard } from 'react-icons/pi';
 import { useModelQueryJob } from '../../hooks/useModelQueryJob';
 import SqlMonacoEditor from './SqlMonacoEditor';
@@ -363,7 +364,7 @@ const SQLEditor = ({
         data-testid="sql-editor-drop-zone"
         data-drop-over={isSqlDropOver ? 'true' : 'false'}
         data-drop-state={sqlDropState || undefined}
-        className={`bg-[#1E1E1E] ${dropTargetClass(sqlDropState)}`}
+        className="relative bg-[#1E1E1E]"
         style={{ height }}
       >
         <SqlMonacoEditor
@@ -373,6 +374,16 @@ const SQLEditor = ({
           sourceName={sourceName}
           readOnly={readOnly || isRunning}
           onSchemaLoadingChange={setIsSchemaLoading}
+        />
+        <DropTargetOverlay
+          state={sqlDropState}
+          label={
+            sqlDropActive?.data?.current?.type === 'sourceTable'
+              ? 'Open as a new query'
+              : 'Insert column at cursor'
+          }
+          tone="dark"
+          testId="sql-editor-drop-overlay"
         />
       </div>
 

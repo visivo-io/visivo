@@ -754,6 +754,7 @@ describe('drop targets', () => {
   it('nothing highlights before a drag starts', () => {
     render(<ModelEditForm model={editModel()} onSave={jest.fn()} onCancel={jest.fn()} />);
     expect(screen.getByTestId('model-sql-drop-zone')).not.toHaveAttribute('data-drop-state');
+    expect(screen.queryByTestId('model-sql-drop-overlay')).not.toBeInTheDocument();
     expect(expressionOf(0)).not.toHaveAttribute('data-drop-state');
   });
 
@@ -761,6 +762,7 @@ describe('drop targets', () => {
     dragging('column');
     render(<ModelEditForm model={editModel()} onSave={jest.fn()} onCancel={jest.fn()} />);
     expect(screen.getByTestId('model-sql-drop-zone')).toHaveAttribute('data-drop-state', 'available');
+    expect(screen.getByTestId('model-sql-drop-overlay')).toHaveAttribute('data-drop-state', 'available');
     expect(expressionOf(0)).toHaveAttribute('data-drop-state', 'available');
     expect(expressionOf(1)).toHaveAttribute('data-drop-state', 'available');
   });
