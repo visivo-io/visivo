@@ -8,6 +8,19 @@ const NESTED_FIELD_REF_KINDS = refKindsFor('metric', 'expression', { nested: tru
 const REF_PATTERN = /\$\{\s*ref\s*\(/;
 export const FIELD_VALIDATION_DEBOUNCE_MS = 750;
 
+const STYLES = {
+  compact: {
+    label: 'block text-xs font-medium text-secondary-600 mb-1',
+    input:
+      'w-full px-2 py-1.5 text-xs border border-secondary-300 rounded bg-white focus:outline-none focus:ring-2 focus:ring-primary-500',
+  },
+  panel: {
+    label: 'block text-sm font-medium text-gray-700 mb-1',
+    input:
+      'w-full px-3 py-2 text-sm border border-gray-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500',
+  },
+};
+
 export const FieldTypeBadge = ({ type }) => {
   if (!type) return null;
   const { bg, text } = getTypeColors(type);
@@ -30,7 +43,9 @@ const FieldExpressionEditor = ({
   onTypeDetected,
   nameDisabled = false,
   autoFocus = false,
+  variant = 'compact',
 }) => {
+  const styles = STYLES[variant] || STYLES.compact;
   const [validationResult, setValidationResult] = useState(null);
   const [isValidating, setIsValidating] = useState(false);
   const [detectedType, setDetectedType] = useState(null);
@@ -78,7 +93,7 @@ const FieldExpressionEditor = ({
   return (
     <div className="space-y-3" data-testid="field-expression-editor">
       <div>
-        <label className="block text-xs font-medium text-secondary-600 mb-1">Name</label>
+        <label className={styles.label}>Name</label>
         <input
           type="text"
           value={name}
@@ -86,17 +101,13 @@ const FieldExpressionEditor = ({
           placeholder="e.g., total_revenue"
           disabled={nameDisabled}
           autoFocus={autoFocus}
-          className={`w-full px-2 py-1.5 text-xs border border-secondary-300 rounded bg-white focus:outline-none focus:ring-2 focus:ring-primary-500 ${
-            nameDisabled ? 'opacity-60 cursor-not-allowed' : ''
-          }`}
+          className={`${styles.input} ${nameDisabled ? 'opacity-60 cursor-not-allowed' : ''}`}
           data-testid="computed-col-name"
         />
       </div>
 
       <div>
-        <label className="block text-xs font-medium text-secondary-600 mb-1">
-          SQL Expression
-        </label>
+        <label className={styles.label}>SQL Expression</label>
         {/* Plain on purpose: NESTED_FIELD_REF_KINDS is empty, so a ref-insert menu would offer
             insertions the backend rejects. */}
         <textarea
@@ -104,7 +115,7 @@ const FieldExpressionEditor = ({
           onChange={handleExpressionChange}
           placeholder="e.g., SUM(amount) or DATE_TRUNC('month', created_at)"
           rows={3}
-          className="w-full px-2 py-1.5 text-xs font-mono border border-secondary-300 rounded bg-white focus:outline-none focus:ring-2 focus:ring-primary-500 resize-none"
+          className={`${styles.input} font-mono resize-none`}
           data-testid="computed-col-expression"
         />
         <p className="mt-1 text-[11px] text-secondary-400">

@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import ModelEditForm from './ModelEditForm';
 import { FIELD_VALIDATION_DEBOUNCE_MS } from './FieldExpressionEditor';
 import { fetchRenameImpact, renameResource } from '../../../api/rename';
@@ -170,8 +170,8 @@ describe('ModelEditForm — edit mode initialization and save', () => {
     expect(screen.getByLabelText(/Model Name/)).toBeEnabled();
     expect(screen.getByLabelText('code')).toHaveValue('select * from orders');
     expect(screen.getByTestId('ref-selector')).toHaveValue('ref(warehouse)');
-    expect(screen.getByRole('button', { name: /region/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /revenue/ })).toBeInTheDocument();
+    expect(screen.getByTestId('field-card-0')).toHaveTextContent('revenue');
+    expect(screen.getByTestId('field-card-1')).toHaveTextContent('region');
   });
 
   it('round-trips ref source, dimensions, and metrics through save', async () => {
@@ -298,8 +298,10 @@ describe('ModelEditForm — embedded source', () => {
 });
 
 const addField = () => fireEvent.click(screen.getByRole('button', { name: 'Add field' }));
-const typeExpression = value =>
-  fireEvent.change(screen.getByTestId('computed-col-expression'), { target: { value } });
+const card = index => screen.getByTestId(`field-card-${index}`);
+const inCard = (index, testId) => within(card(index)).getByTestId(testId);
+const typeExpression = (index, value) =>
+  fireEvent.change(inCard(index, 'computed-col-expression'), { target: { value } });
 
 describe('ModelEditForm — fields', () => {
   beforeEach(() => {
@@ -320,21 +322,24 @@ describe('ModelEditForm — fields', () => {
     });
   };
 
-  it('lists metrics and dimensions together with a type badge', () => {
+  it('shows each field as a card with its type badge and inputs', () => {
     render(<ModelEditForm model={editModel()} onSave={jest.fn()} onCancel={jest.fn()} />);
 
     expect(screen.getByText('Metrics / Dimensions')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /revenue.*Metric/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /region.*Dimension/ })).toBeInTheDocument();
+    expect(card(0)).toHaveTextContent(/revenue.*Metric/);
+    expect(card(1)).toHaveTextContent(/region.*Dimension/);
+    expect(inCard(0, 'computed-col-expression')).toHaveValue('sum(amount)');
+    expect(inCard(1, 'computed-col-name')).toHaveValue('region');
   });
 
-  it('Add field opens an empty editor', () => {
+  it('Add field adds an empty card', () => {
     render(<ModelEditForm model={editModel()} onSave={jest.fn()} onCancel={jest.fn()} />);
 
     addField();
 
-    expect(screen.getByTestId('field-editor')).toBeInTheDocument();
-    expect(screen.getByTestId('computed-col-name')).toHaveValue('');
+    expect(card(2)).toHaveTextContent('Field 3');
+    expect(inCard(2, 'computed-col-name')).toHaveValue('');
+    expect(inCard(2, 'computed-col-name')).toHaveFocus();
   });
 
   it('an aggregate expression is classified and saved as a metric', async () => {
@@ -342,14 +347,12 @@ describe('ModelEditForm — fields', () => {
     render(<ModelEditForm model={editModel()} onSave={onSave} onCancel={jest.fn()} />);
 
     addField();
-    fireEvent.change(screen.getByTestId('computed-col-name'), {
-      target: { value: 'total_revenue' },
-    });
-    typeExpression('SUM(amount)');
+    fireEvent.change(inCard(2, 'computed-col-name'), { target: { value: 'total_revenue' } });
+    typeExpression(2, 'SUM(amount)');
     await settleValidation();
 
     expect(mockState.validateExplorerExpression).toHaveBeenCalledWith('SUM(amount)', null);
-    expect(screen.getByRole('button', { name: /total_revenue.*Metric/ })).toBeInTheDocument();
+    expect(card(2)).toHaveTextContent(/total_revenue.*Metric/);
 
     clickSave();
     await waitFor(() => expect(onSave).toHaveBeenCalled());
@@ -363,10 +366,8 @@ describe('ModelEditForm — fields', () => {
     render(<ModelEditForm model={editModel()} onSave={onSave} onCancel={jest.fn()} />);
 
     addField();
-    fireEvent.change(screen.getByTestId('computed-col-name'), {
-      target: { value: 'order_month' },
-    });
-    typeExpression("DATE_TRUNC('month', order_date)");
+    fireEvent.change(inCard(2, 'computed-col-name'), { target: { value: 'order_month' } });
+    typeExpression(2, "DATE_TRUNC('month', order_date)");
     await settleValidation();
     clickSave();
 
@@ -377,15 +378,18 @@ describe('ModelEditForm — fields', () => {
     });
   });
 
-  it('a field whose type changes moves to the other list', async () => {
+  it('a field whose type changes keeps its card and saves under the new type', async () => {
     const onSave = jest.fn().mockResolvedValue({ success: true });
     render(<ModelEditForm model={editModel()} onSave={onSave} onCancel={jest.fn()} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /region/ }));
-    typeExpression('count(region)');
+    const expressionInput = inCard(1, 'computed-col-expression');
+    typeExpression(1, 'count(region)');
     await settleValidation();
-    clickSave();
 
+    expect(card(1)).toHaveTextContent(/region.*Metric/);
+    expect(inCard(1, 'computed-col-expression')).toBe(expressionInput);
+
+    clickSave();
     await waitFor(() => expect(onSave).toHaveBeenCalled());
     const config = onSave.mock.calls[0][2];
     expect(config.dimensions).toBeUndefined();
@@ -395,7 +399,7 @@ describe('ModelEditForm — fields', () => {
     ]);
   });
 
-  it('a row added but never filled in is not saved', async () => {
+  it('a card added but never filled in is not saved', async () => {
     const onSave = jest.fn().mockResolvedValue({ success: true });
     render(<ModelEditForm model={editModel()} onSave={onSave} onCancel={jest.fn()} />);
 
@@ -407,23 +411,25 @@ describe('ModelEditForm — fields', () => {
     expect(saved.every(d => d.name || d.expression)).toBe(true);
   });
 
-  it('clicking a row toggles its editor open and closed', () => {
-    render(<ModelEditForm model={editModel()} onSave={jest.fn()} onCancel={jest.fn()} />);
+  it('saves a description typed on a card', async () => {
+    const onSave = jest.fn().mockResolvedValue({ success: true });
+    render(<ModelEditForm model={editModel()} onSave={onSave} onCancel={jest.fn()} />);
 
-    const row = screen.getByRole('button', { name: /region/ });
-    fireEvent.click(row);
-    expect(screen.getByTestId('field-editor')).toBeInTheDocument();
+    fireEvent.change(inCard(1, 'field-description'), { target: { value: 'Sales region' } });
+    clickSave();
 
-    fireEvent.click(row);
-    expect(screen.queryByTestId('field-editor')).not.toBeInTheDocument();
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(onSave.mock.calls[0][2].dimensions).toEqual([
+      { name: 'region', expression: 'region', description: 'Sales region' },
+    ]);
   });
 
   it('Remove drops the field and the next save drops an emptied key', async () => {
     const onSave = jest.fn(async () => ({ success: true }));
     render(<ModelEditForm model={editModel()} onSave={onSave} onCancel={jest.fn()} />);
-    fireEvent.click(screen.getAllByTitle('Remove field')[0]);
+    fireEvent.click(within(card(0)).getByTitle('Remove field'));
 
-    expect(screen.queryByRole('button', { name: /revenue/ })).not.toBeInTheDocument();
+    expect(screen.queryByText('revenue')).not.toBeInTheDocument();
 
     clickSave();
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
@@ -571,15 +577,16 @@ describe('ModelEditForm — Discard (edit mode)', () => {
     // These are arrays rebuilt on every render — reference comparison would
     // have reported the form permanently dirty and made Discard a no-op.
     render(<ModelEditForm model={editModel()} onSave={jest.fn()} onCancel={jest.fn()} />);
-    expect(screen.getByRole('button', { name: /region/ })).toBeInTheDocument();
+    expect(screen.getByTestId('field-card-1')).toHaveTextContent('region');
 
     fireEvent.click(screen.getByRole('button', { name: 'Add field' }));
+    expect(screen.getByTestId('field-card-2')).toBeInTheDocument();
     expect(screen.getByTestId('form-footer-cancel')).toBeEnabled();
 
     fireEvent.click(screen.getByTestId('form-footer-cancel'));
 
-    expect(screen.queryByRole('button', { name: /New field/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /region/ })).toBeInTheDocument();
+    expect(screen.queryByTestId('field-card-2')).not.toBeInTheDocument();
+    expect(screen.getByTestId('field-card-1')).toHaveTextContent('region');
   });
 
   it('a saved edit clears dirty — the form does not stay stuck', () => {
