@@ -9,7 +9,8 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import AddIcon from '@mui/icons-material/Add';
 import RemoveIcon from '@mui/icons-material/Remove';
 import { getTypeByValue } from './objectTypeConfigs';
-import InlineFieldEditor from './InlineFieldEditor';
+import FieldExpressionEditor, { FieldTypeBadge } from './FieldExpressionEditor';
+import { getSourceDialect } from '../../../stores/explorerStore';
 import useRenameFlow from '../../../hooks/useRenameFlow';
 import RenameImpactDialog from '../workspace/RenameImpactDialog';
 
@@ -24,11 +25,9 @@ import RenameImpactDialog from '../workspace/RenameImpactDialog';
  *   options.applyToParent: (parentConfig, embeddedConfig) => newParentConfig
  */
 const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyChange }) => {
-  // Which inline row is open for editing (null = none). These used to be links
-  // into a separate editor that nothing ever wired up, so the fields had no way
-  // to be filled in.
-  const [expandedDimension, setExpandedDimension] = useState(null);
-  const [expandedMetric, setExpandedMetric] = useState(null);
+  // The open field row, as {kind, index}; UI-only, not an unsaved change.
+  const [expandedField, setExpandedField] = useState(null);
+  const validateExpression = useStore(state => state.validateExplorerExpression);
   const deleteModel = useStore(state => state.deleteModel);
   const checkCommitStatus = useStore(state => state.checkCommitStatus);
   const fetchSources = useStore(state => state.fetchSources);
@@ -65,10 +64,47 @@ const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyC
     [hasEmbeddedSource, source, sources, defaults]
   );
 
-  // Initialize form with model data
-  // VIS-1133: the saved model, as form state. `expandedDimension` /
-  // `expandedMetric` are UI-only and deliberately excluded — which row is open
-  // is not an unsaved change.
+  const sourceDialect = useMemo(
+    () =>
+      getSourceDialect(
+        completionSourceName,
+        (sources || []).map(s => ({ name: s.name, type: s.config?.type || s.type }))
+      ),
+    [completionSourceName, sources]
+  );
+  const validateField = useCallback(
+    expression => validateExpression?.(expression, sourceDialect),
+    [validateExpression, sourceDialect]
+  );
+
+  const listOf = kind => (kind === 'metric' ? metrics : dimensions);
+  const setListOf = kind => (kind === 'metric' ? setMetrics : setDimensions);
+  const updateField = (kind, index, patch) =>
+    setListOf(kind)(listOf(kind).map((f, i) => (i === index ? { ...f, ...patch } : f)));
+  const removeField = (kind, index) => {
+    setListOf(kind)(listOf(kind).filter((_, i) => i !== index));
+    setExpandedField(null);
+  };
+  const moveField = (kind, index, toKind) => {
+    if (kind === toKind) return;
+    const field = listOf(kind)[index];
+    if (!field) return;
+    setListOf(kind)(listOf(kind).filter((_, i) => i !== index));
+    setListOf(toKind)([...listOf(toKind), field]);
+    if (expandedField?.kind === kind && expandedField?.index === index) {
+      setExpandedField({ kind: toKind, index: listOf(toKind).length });
+    }
+  };
+  const addField = () => {
+    setDimensions([...dimensions, { name: '', expression: '' }]);
+    setExpandedField({ kind: 'dimension', index: dimensions.length });
+  };
+  const fields = [
+    ...metrics.map((field, index) => ({ kind: 'metric', index, field })),
+    ...dimensions.map((field, index) => ({ kind: 'dimension', index, field })),
+  ];
+
+  // VIS-1133: the saved model, as form state.
   const applyValues = useCallback(values => {
     setName(values.name);
     setSql(values.sql);
@@ -309,136 +345,88 @@ const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyC
           />
         )}
 
-        {/* Inline Dimensions Section */}
         {!isCreate && (
-          <div className="space-y-2">
+          <div className="space-y-2" data-testid="model-fields">
             <div className="flex items-center justify-between">
               <label className="block text-sm font-medium text-gray-700">
-                Inline Dimensions
+                Metrics / Dimensions
               </label>
               <button
                 type="button"
-                onClick={() => {
-                  const newIndex = dimensions.length;
-                  setDimensions([...dimensions, { name: '', expression: '' }]);
-                  // Open it straight away — an unopened row has an empty name and
-                  // expression, which is neither valid nor editable.
-                  setExpandedDimension(newIndex);
-                }}
+                onClick={addField}
                 className="flex items-center gap-1 px-2 py-1 text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 rounded transition-colors"
               >
                 <AddIcon fontSize="small" />
-                Add
+                Add field
               </button>
             </div>
-            {dimensions.length === 0 ? (
-              <p className="text-xs text-gray-500 italic">No inline dimensions defined.</p>
+            {fields.length === 0 ? (
+              <p className="text-xs text-gray-500 italic">
+                No fields yet. Add an expression; an aggregate becomes a metric, anything else a
+                dimension.
+              </p>
             ) : (
               <div className="space-y-1">
-                {dimensions.map((dim, index) => {
-                  const dimTypeConfig = getTypeByValue('dimension');
-                  const DimIcon = dimTypeConfig?.icon;
+                {fields.map(({ kind, index, field }) => {
+                  const typeConfig = getTypeByValue(kind);
+                  const Icon = typeConfig?.icon;
+                  const isOpen = expandedField?.kind === kind && expandedField?.index === index;
                   return (
-                    <div key={index} className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedDimension(expandedDimension === index ? null : index)
-                        }
-                        className={`flex-1 flex items-center gap-2 px-3 py-2 rounded-md border transition-colors text-left ${dimTypeConfig?.colors?.node || 'bg-gray-50 border-gray-200'} ${dimTypeConfig?.colors?.bgHover || 'hover:bg-gray-100'}`}
-                      >
-                        {DimIcon && <DimIcon fontSize="small" className={dimTypeConfig?.colors?.text || 'text-gray-600'} />}
-                        <span className={`text-sm font-medium truncate ${dimTypeConfig?.colors?.text || 'text-gray-700'}`}>
-                          {dim.name || `Dimension ${index + 1}`}
-                        </span>
-                        <ChevronRightIcon fontSize="small" className={`ml-auto flex-shrink-0 ${dimTypeConfig?.colors?.text || 'text-gray-600'}`} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDimensions(dimensions.filter((_, i) => i !== index))}
-                        className="p-1 text-red-500 hover:text-red-700 hover:bg-red-50 rounded transition-colors"
-                        title="Remove dimension"
-                      >
-                        <RemoveIcon fontSize="small" />
-                      </button>
-                    </div>
-                    {expandedDimension === index && (
-                      <InlineFieldEditor
-                        kind="dimension"
-                        value={dim}
-                        onChange={next =>
-                          setDimensions(dimensions.map((d, i) => (i === index ? next : d)))
-                        }
-                      />
-                    )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Inline Metrics Section */}
-        {!isCreate && (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="block text-sm font-medium text-gray-700">
-                Inline Metrics
-              </label>
-              <button
-                type="button"
-                onClick={() => {
-                  const newIndex = metrics.length;
-                  setMetrics([...metrics, { name: '', expression: '' }]);
-                  setExpandedMetric(newIndex);
-                }}
-                className="flex items-center gap-1 px-2 py-1 text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 rounded transition-colors"
-              >
-                <AddIcon fontSize="small" />
-                Add
-              </button>
-            </div>
-            {metrics.length === 0 ? (
-              <p className="text-xs text-gray-500 italic">No inline metrics defined.</p>
-            ) : (
-              <div className="space-y-1">
-                {metrics.map((metric, index) => {
-                  const metricTypeConfig = getTypeByValue('metric');
-                  const MetricIcon = metricTypeConfig?.icon;
-                  return (
-                    <div key={index} className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setExpandedMetric(expandedMetric === index ? null : index)}
-                        className={`flex-1 flex items-center gap-2 px-3 py-2 rounded-md border transition-colors text-left ${metricTypeConfig?.colors?.node || 'bg-gray-50 border-gray-200'} ${metricTypeConfig?.colors?.bgHover || 'hover:bg-gray-100'}`}
-                      >
-                        {MetricIcon && <MetricIcon fontSize="small" className={metricTypeConfig?.colors?.text || 'text-gray-600'} />}
-                        <span className={`text-sm font-medium truncate ${metricTypeConfig?.colors?.text || 'text-gray-700'}`}>
-                          {metric.name || `Metric ${index + 1}`}
-                        </span>
-                        <ChevronRightIcon fontSize="small" className={`ml-auto flex-shrink-0 ${metricTypeConfig?.colors?.text || 'text-gray-600'}`} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setMetrics(metrics.filter((_, i) => i !== index))}
-                        className="p-1 text-red-500 hover:text-red-700 hover:bg-red-50 rounded transition-colors"
-                        title="Remove metric"
-                      >
-                        <RemoveIcon fontSize="small" />
-                      </button>
-                    </div>
-                    {expandedMetric === index && (
-                      <InlineFieldEditor
-                        kind="metric"
-                        value={metric}
-                        onChange={next =>
-                          setMetrics(metrics.map((m, i) => (i === index ? next : m)))
-                        }
-                      />
-                    )}
+                    <div key={`${kind}-${index}`} className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setExpandedField(isOpen ? null : { kind, index })}
+                          className={`flex-1 min-w-0 flex items-center gap-2 px-3 py-2 rounded-md border transition-colors text-left ${typeConfig?.colors?.node || 'bg-gray-50 border-gray-200'} ${typeConfig?.colors?.bgHover || 'hover:bg-gray-100'}`}
+                        >
+                          {Icon && <Icon fontSize="small" className={typeConfig?.colors?.text || 'text-gray-600'} />}
+                          <span className={`text-sm font-medium truncate ${typeConfig?.colors?.text || 'text-gray-700'}`}>
+                            {field.name || 'New field'}
+                          </span>
+                          <span className="ml-auto flex-shrink-0">
+                            <FieldTypeBadge type={kind} />
+                          </span>
+                          <ChevronRightIcon fontSize="small" className={`flex-shrink-0 ${typeConfig?.colors?.text || 'text-gray-600'}`} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeField(kind, index)}
+                          className="p-1 text-red-500 hover:text-red-700 hover:bg-red-50 rounded transition-colors"
+                          title="Remove field"
+                        >
+                          <RemoveIcon fontSize="small" />
+                        </button>
+                      </div>
+                      {isOpen && (
+                        <div
+                          className="space-y-3 rounded-md border border-gray-200 bg-gray-50 p-3"
+                          data-testid="field-editor"
+                        >
+                          <FieldExpressionEditor
+                            name={field.name || ''}
+                            expression={field.expression || ''}
+                            onNameChange={next => updateField(kind, index, { name: next })}
+                            onExpressionChange={next =>
+                              updateField(kind, index, { expression: next })
+                            }
+                            onValidate={validateField}
+                            onTypeDetected={type => moveField(kind, index, type)}
+                          />
+                          <div>
+                            <label className="mb-1 block text-xs font-medium text-secondary-600">
+                              Description <span className="font-normal text-gray-400">(optional)</span>
+                            </label>
+                            <FormInput
+                              type="text"
+                              value={field.description || ''}
+                              onChange={e =>
+                                updateField(kind, index, { description: e.target.value })
+                              }
+                              data-testid="field-description"
+                            />
+                          </div>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
