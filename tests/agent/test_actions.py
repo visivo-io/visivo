@@ -508,7 +508,9 @@ class TestModelScopedFields:
 
         manager = getattr(integration_app, f"{type_key[:-1]}_manager")
         assert result["status"] == "draft"
-        assert manager.cached_objects["f"]._parent_name == "trips"
+        assert manager.get("f")._parent_name == "trips"
+        drafted = getattr(integration_app.model_manager.cached_objects["trips"], type_key)
+        assert [field.name for field in drafted] == ["f"]
 
     @pytest.mark.parametrize("tool", ["write_metric", "validate_dimension"])
     def test_an_unknown_model_is_a_refusal(self, integration_app, tool):
@@ -542,17 +544,8 @@ class TestModelScopedFields:
         assert "model" not in call(integration_app, "get_metric", {"name": "g"})
 
     def test_an_inline_field_on_a_draft_model_is_listed_once(self, integration_app):
-        """The two ways a field becomes model-scoped are disjoint, and the
-        listing must not conflate them.
-
-        `write_model` with inline children puts them ON the model and leaves
-        the child manager empty; `write_dimension` with a `model` key puts the
-        child in its OWN manager with `_parent_name` and leaves the model's
-        list empty. The skip in `_with_inline_children` supersedes only
-        PUBLISHED children — widening it drops the second kind (see
-        test_list_and_get_carry_the_model_back), dropping it duplicates this
-        one.
-        """
+        """`write_model` with inline children and `write_dimension` with a `model`
+        key both put the field on the draft model, which the listing reads once."""
         call(
             integration_app,
             "write_model",
@@ -581,7 +574,7 @@ class TestModelScopedFields:
 
         call(integration_app, f"write_{segment[:-1]}", {"config": config})
 
-        editor, agent = manager.cached_objects["by_editor"], manager.cached_objects["by_agent"]
+        editor, agent = manager.get("by_editor"), manager.get("by_agent")
         assert agent._parent_name == editor._parent_name == "trips"
         dump = {"exclude_none": True, "mode": "json", "exclude": {"name"}}
         assert agent.model_dump(**dump) == editor.model_dump(**dump)

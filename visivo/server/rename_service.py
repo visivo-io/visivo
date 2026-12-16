@@ -130,6 +130,8 @@ def _validate(flask_app, type_key, old_name, new_name):
         raise RenameError(f"Unknown resource type '{type_key}'.", 400)
 
     target = _current_objects(manager).get(old_name)
+    if target is None and hasattr(manager, "rename_nested"):
+        target = manager.get(old_name)
     if target is None:
         raise RenameError(f"No {type_key} named '{old_name}'.", 404)
 
@@ -224,23 +226,31 @@ def rename_object(flask_app, *, type_key, old_name, new_name):
     judged = [(manager, new_name)] if not _refused_now(manager, old_name, target) else []
     judged += [(m, name) for m, name, obj in references if not _refused_now(m, name, obj)]
 
-    touched = {id(m): m for m in [manager] + [m for m, _name, _obj in references]}.values()
+    nested = bool(getattr(target, "_parent_name", None)) and hasattr(manager, "rename_nested")
+    owners = [flask_app.model_manager] if nested else []
+    touched = {id(m): m for m in [manager] + owners + [m for m, _name, _obj in references]}.values()
     before = [(m, dict(m.cached_objects), dict(m.renames)) for m in touched]
     try:
         with deferred_type_rules():
-            config = _config_of(target)
-            config["name"] = new_name
-            manager.save_from_config(config)
-            # Only an object with a published name has a YAML entry for the commit
-            # to rename; a draft is just re-keyed. Either way the old name's draft
-            # now lives under the new name, so it must not be committed as well.
-            if old_name in manager.published_objects or manager.renamed_from(old_name):
-                manager.record_rename(old_name, new_name)
-            manager.delete_from_cache(old_name)
+            if nested:
+                manager.rename_nested(old_name, new_name)
+            else:
+                config = _config_of(target)
+                config["name"] = new_name
+                manager.save_from_config(config)
+                # Only an object with a published name has a YAML entry for the commit
+                # to rename; a draft is just re-keyed. Either way the old name's draft
+                # now lives under the new name, so it must not be committed as well.
+                if old_name in manager.published_objects or manager.renamed_from(old_name):
+                    manager.record_rename(old_name, new_name)
+                manager.delete_from_cache(old_name)
             for other_manager, _name, obj in references:
                 other_manager.save_from_config(_rewrite(_config_of(obj), pattern, new_name))
         for judged_manager, name in judged:
-            judged_manager.check_save(name, judged_manager.cached_objects[name])
+            cached = judged_manager.cached_objects
+            judged_manager.check_save(
+                name, cached[name] if name in cached else judged_manager.get(name)
+            )
     except Exception as error:
         for restored, cached, renames in before:
             restored.cached_objects.clear()

@@ -281,7 +281,7 @@ def test_saving_theme_unchanged_is_not_a_pending_change(fresh_app):
 
 
 def test_re_parenting_a_metric_is_a_pending_change(fresh_app):
-    """``_parent_name`` is a PrivateAttr ``model_dump`` omits, but it picks the metric's YAML file."""
+    """Moving a nested metric to another model is a change to both models."""
     client = fresh_app.app.test_client()
     name, metric = next(
         (name, metric)
@@ -302,8 +302,10 @@ def test_re_parenting_a_metric_is_a_pending_change(fresh_app):
     assert response.status_code == 200
     assert json.loads(response.data)["status"] == "modified"
     assert fresh_app.metric_manager.get_status(name) == ObjectStatus.MODIFIED
+    assert fresh_app.metric_manager.get(name)._parent_name == new_parent
     changes = json.loads(client.get("/api/projects/local/changes/").data)
-    assert {"name": name, "type": "metric", "status": "modified"} in changes["to_publish"]
+    for model in (metric._parent_name, new_parent):
+        assert {"name": model, "type": "model", "status": "modified"} in changes["to_publish"]
 
 
 def test_round_trip_does_not_dirty_the_yaml(round_tripped_app, project_copy):
@@ -476,3 +478,24 @@ def test_changing_an_input_to_its_default_type_keeps_the_type_in_the_file(fresh_
 
     reparsed = _build_app(fresh_project)
     assert reparsed.input_manager.published_objects["sort_direction"].type == "multi-select"
+
+
+def test_a_nested_metric_edit_is_committed_once(fresh_app, fresh_project):
+    client = fresh_app.app.test_client()
+    name, metric = next(
+        (name, metric)
+        for name, metric in fresh_app.metric_manager.published_objects.items()
+        if getattr(metric, "_parent_name", None)
+    )
+    new_expression = f"({metric.expression}) + 0"
+    body = {"expression": new_expression, "parentModel": metric._parent_name}
+
+    response = client.post(f"/api/metrics/{quote(name, safe='')}/", json=body)
+    assert response.status_code == 200, response.data
+    assert client.post("/api/commit/", json={}).status_code == 200
+
+    contents = "".join(
+        open(os.path.join(fresh_project, path)).read() for path in _yaml_files(fresh_project)
+    )
+    assert contents.count(new_expression) == 1
+    assert contents.count(f"name: {name}\n") == 1

@@ -162,3 +162,34 @@ describe.each(STORES)('$name store slice', ({ slice, api, dataKey }) => {
     expect(store.get()[getStatusFn]('missing')).toBeNull();
   });
 });
+
+describe.each([
+  ['metric', createMetricSlice, metricsApi, 'saveMetric', 'deleteMetric', 'metrics'],
+  ['dimension', createDimensionSlice, dimensionsApi, 'saveDimension', 'deleteDimension', 'dimensions'],
+])('a %s defined inside a model is saved into that model', (_kind, slice, api, save, del, key) => {
+  const setup = items => {
+    Object.values(api).forEach(fn => typeof fn === 'function' && fn.mockResolvedValue?.({ [key]: items }));
+    const fetchModels = jest.fn().mockResolvedValue();
+    const store = makeStore(slice, { project: { id: 'p' }, fetchModels });
+    return { store, fetchModels };
+  };
+
+  it('refetches the models after saving one', async () => {
+    const { store, fetchModels } = setup([]);
+    await store.get()[save]('f', { expression: 'x', parentModel: 'orders' });
+    expect(fetchModels).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not refetch the models for a project-level field', async () => {
+    const { store, fetchModels } = setup([]);
+    await store.get()[save]('f', { expression: '${ref(orders).x}' });
+    expect(fetchModels).not.toHaveBeenCalled();
+  });
+
+  it('refetches the models after deleting one', async () => {
+    const { store, fetchModels } = setup([{ name: 'f', parentModel: 'orders' }]);
+    await store.get()[`fetch${key[0].toUpperCase()}${key.slice(1)}`]();
+    await store.get()[del]('f');
+    expect(fetchModels).toHaveBeenCalledTimes(1);
+  });
+});

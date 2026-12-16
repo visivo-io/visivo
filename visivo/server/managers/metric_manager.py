@@ -7,10 +7,11 @@ from visivo.models.dag import all_descendants_of_type
 from visivo.models.metric import Metric
 from visivo.models.validators import standalone_field_ref_error
 from visivo.server.field_rules import field_sources_error, metric_aggregate_error
-from visivo.server.managers.object_manager import ObjectManager, ObjectStatus
+from visivo.server.managers.nested_field_manager import NestedFieldManager
+from visivo.server.managers.object_manager import ObjectStatus
 
 
-class MetricManager(ObjectManager[Metric]):
+class MetricManager(NestedFieldManager[Metric]):
     """
     Manages Metric objects with draft/published state tracking.
 
@@ -19,6 +20,8 @@ class MetricManager(ObjectManager[Metric]):
     - Model-scoped metrics (nested within SqlModels)
     - Two-tier storage (cached/published) for edit-before-publish workflow
     """
+
+    MODEL_KEY = "metrics"
 
     def __init__(self):
         super().__init__()

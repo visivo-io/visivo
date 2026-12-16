@@ -166,8 +166,9 @@ class TestTheToolsWorkUnchanged:
         assert (type_key, name) == ("markdowns", "fresh")
         assert config["content"] == "# new"
 
-    def test_a_scoped_field_reaches_core_as_the_editor_posts_it(self):
-        project, core = _project()
+    def test_a_scoped_field_reaches_core_inside_its_model(self):
+        trips = _envelope("trips", {"sql": "select 1 as fare"})
+        project, core = _project({"models": [trips]})
         metric = project.metric_manager.validate_object(
             {"name": "fares", "expression": "sum(fare)"}
         )
@@ -176,8 +177,8 @@ class TestTheToolsWorkUnchanged:
         project.metric_manager.save("fares", metric)
 
         [(type_key, name, config)] = core.saved
-        assert (type_key, name) == ("metrics", "fares")
-        assert config["parentModel"] == "trips" and "model" not in config
+        assert (type_key, name) == ("models", "trips")
+        assert [field["name"] for field in config["metrics"]] == ["fares"]
 
     def test_a_scoped_row_keeps_its_model_when_loaded(self):
         row = _envelope("fares", {"expression": "sum(fare)", "parentModel": "trips"})
