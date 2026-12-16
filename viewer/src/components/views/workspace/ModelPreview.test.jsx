@@ -541,27 +541,17 @@ describe('ModelPreview (VIS-801)', () => {
     expect(screen.getByTestId('model-preview-summary')).toHaveTextContent('1 row');
   });
 
-  test('a field added in the preview is queued for the model editor', async () => {
-    const validate = jest.fn(async () => ({ valid: true, detectedType: 'metric' }));
+  test("the table's + asks the edit panel for a new field, with no popover of its own", () => {
     seed([{ name: 'orders', config: { sql: 'SELECT 1', source: '${ref(db)}' } }], [{ name: 'db' }]);
     act(() => {
-      useStore.setState({ validateExplorerExpression: validate, workspaceModelPendingFields: [] });
+      useStore.setState({ workspaceModelFieldRequests: {} });
     });
     render(<ModelPreview activeObject={{ type: 'model', name: 'orders' }} />);
 
-    fireEvent.click(screen.getByTitle('Add field'));
-    fireEvent.change(screen.getByTestId('computed-col-name'), { target: { value: 'total' } });
-    fireEvent.change(screen.getByTestId('computed-col-expression'), {
-      target: { value: 'SUM(amount)' },
-    });
-    await waitFor(() => expect(screen.getByTestId('detected-type-badge')).toHaveTextContent('Metric'), {
-      timeout: 2000,
-    });
-    fireEvent.click(screen.getByTestId('add-btn'));
+    fireEvent.click(screen.getByTestId('model-preview-add-field'));
 
-    expect(useStore.getState().workspaceModelPendingFields).toEqual([
-      { model: 'orders', name: 'total', expression: 'SUM(amount)', type: 'metric' },
-    ]);
+    expect(screen.queryByTestId('add-computed-column-popover')).not.toBeInTheDocument();
+    expect(useStore.getState().workspaceModelFieldRequests).toEqual({ orders: 1 });
   });
 
   test('the Run button is disabled (and executeQuery never called) when the record has no SQL', () => {

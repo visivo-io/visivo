@@ -2802,35 +2802,29 @@ describe('workspace pivot draft actions (VIS-1008)', () => {
   });
 });
 
-describe('pending model fields', () => {
+describe('model field requests', () => {
   beforeEach(() => {
-    act(() => useStore.setState({ workspaceModelPendingFields: [] }));
+    act(() => useStore.setState({ workspaceModelFieldRequests: {} }));
   });
 
-  it('queues a field per model and hands back only that model', () => {
-    const { queueWorkspaceModelField, takeWorkspaceModelFields } = useStore.getState();
+  it('counts requests per model and hands back only that model', () => {
     act(() => {
-      queueWorkspaceModelField('orders', { name: 'total', expression: 'SUM(a)', type: 'metric' });
-      queueWorkspaceModelField('users', { name: 'n', expression: 'name', type: 'dimension' });
+      useStore.getState().requestWorkspaceModelField('orders');
+      useStore.getState().requestWorkspaceModelField('orders');
+      useStore.getState().requestWorkspaceModelField('users');
     });
-
     let taken;
     act(() => {
-      taken = takeWorkspaceModelFields('orders');
+      taken = useStore.getState().takeWorkspaceModelFieldRequests('orders');
     });
-
-    expect(taken).toEqual([{ model: 'orders', name: 'total', expression: 'SUM(a)', type: 'metric' }]);
-    expect(useStore.getState().workspaceModelPendingFields).toEqual([
-      { model: 'users', name: 'n', expression: 'name', type: 'dimension' },
-    ]);
+    expect(taken).toBe(2);
+    expect(useStore.getState().workspaceModelFieldRequests).toEqual({ users: 1 });
   });
 
-  it('ignores a field without a model or a name', () => {
-    act(() => {
-      useStore.getState().queueWorkspaceModelField(null, { name: 'x' });
-      useStore.getState().queueWorkspaceModelField('orders', { expression: 'x' });
-    });
-    expect(useStore.getState().workspaceModelPendingFields).toEqual([]);
+  it('ignores a request without a model and takes nothing when none is waiting', () => {
+    act(() => useStore.getState().requestWorkspaceModelField(null));
+    expect(useStore.getState().takeWorkspaceModelFieldRequests('orders')).toBe(0);
+    expect(useStore.getState().workspaceModelFieldRequests).toEqual({});
   });
 });
 

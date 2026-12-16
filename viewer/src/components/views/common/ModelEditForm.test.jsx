@@ -684,40 +684,30 @@ describe('SQL completion source', () => {
   });
 });
 
-describe('fields added from the model preview', () => {
+describe("the preview table's add-field button", () => {
   afterEach(() => {
-    delete mockState.workspaceModelPendingFields;
-    delete mockState.takeWorkspaceModelFields;
+    delete mockState.workspaceModelFieldRequests;
+    delete mockState.takeWorkspaceModelFieldRequests;
   });
 
-  it('takes queued fields into the form, split by type, and saves them', async () => {
-    const pending = [
-      { model: 'orders', name: 'total', expression: 'SUM(amount)', type: 'metric' },
-      { model: 'orders', name: 'month', expression: "DATE_TRUNC('month', d)", type: 'dimension' },
-    ];
-    mockState.workspaceModelPendingFields = pending;
-    mockState.takeWorkspaceModelFields = jest.fn(() => pending);
-    const onSave = jest.fn().mockResolvedValue({ success: true });
-
-    render(<ModelEditForm model={editModel()} onSave={onSave} onCancel={jest.fn()} />);
-
-    expect(mockState.takeWorkspaceModelFields).toHaveBeenCalledWith('orders');
-    expect(screen.getByRole('button', { name: /total.*Metric/ })).toBeInTheDocument();
-    clickSave();
-    await waitFor(() => expect(onSave).toHaveBeenCalled());
-    const config = onSave.mock.calls[0][2];
-    expect(config.metrics).toContainEqual({ name: 'total', expression: 'SUM(amount)' });
-    expect(config.dimensions).toContainEqual({ name: 'month', expression: "DATE_TRUNC('month', d)" });
-  });
-
-  it('leaves fields queued for another model alone', () => {
-    mockState.workspaceModelPendingFields = [
-      { model: 'other', name: 'x', expression: 'x', type: 'dimension' },
-    ];
-    mockState.takeWorkspaceModelFields = jest.fn(() => []);
+  it('opens a new, empty field in this form', () => {
+    mockState.workspaceModelFieldRequests = { orders: 1 };
+    mockState.takeWorkspaceModelFieldRequests = jest.fn().mockReturnValueOnce(1).mockReturnValue(0);
 
     render(<ModelEditForm model={editModel()} onSave={jest.fn()} onCancel={jest.fn()} />);
 
-    expect(mockState.takeWorkspaceModelFields).not.toHaveBeenCalled();
+    expect(mockState.takeWorkspaceModelFieldRequests).toHaveBeenCalledWith('orders');
+    expect(screen.getByTestId('field-editor')).toBeInTheDocument();
+    expect(screen.getByTestId('computed-col-name')).toHaveValue('');
+  });
+
+  it('ignores a request for another model', () => {
+    mockState.workspaceModelFieldRequests = { other: 1 };
+    mockState.takeWorkspaceModelFieldRequests = jest.fn(() => 1);
+
+    render(<ModelEditForm model={editModel()} onSave={jest.fn()} onCancel={jest.fn()} />);
+
+    expect(mockState.takeWorkspaceModelFieldRequests).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('field-editor')).not.toBeInTheDocument();
   });
 });

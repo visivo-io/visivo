@@ -192,9 +192,9 @@ const createWorkspaceSlice = (set, get) => ({
   // profiles what is on screen. Kept out of the shared collections: writing edits
   // there would let a close-without-save reseed the form from discarded values.
   workspaceLiveValues: {},
-  // Fields added from the model preview, waiting for the rail's ModelEditForm to take them
-  // into its form state (so the rail's Save persists them). `[{ model, name, expression, type }]`.
-  workspaceModelPendingFields: [],
+  // "Add field" clicks on a model's preview, per model name, waiting for the rail's
+  // ModelEditForm to add that many blank fields.
+  workspaceModelFieldRequests: {},
 
   // Outline tree (right-rail Outline tab, VIS-793 / Track F F-3) ------------
   // Selected node key — `'dashboard'` | `'row.N'` | `'row.N.item.M'`. Defaults
@@ -873,20 +873,25 @@ const createWorkspaceSlice = (set, get) => ({
     });
   },
 
-  queueWorkspaceModelField: (model, field) => {
-    if (!model || !field?.name) return;
+  requestWorkspaceModelField: (model) => {
+    if (!model) return;
     set(state => ({
-      workspaceModelPendingFields: [...state.workspaceModelPendingFields, { ...field, model }],
+      workspaceModelFieldRequests: {
+        ...state.workspaceModelFieldRequests,
+        [model]: (state.workspaceModelFieldRequests[model] || 0) + 1,
+      },
     }));
   },
 
-  takeWorkspaceModelFields: (model) => {
-    const pending = get().workspaceModelPendingFields;
-    const taken = pending.filter(f => f.model === model);
-    if (taken.length) {
-      set({ workspaceModelPendingFields: pending.filter(f => f.model !== model) });
+  takeWorkspaceModelFieldRequests: (model) => {
+    const count = get().workspaceModelFieldRequests[model] || 0;
+    if (count) {
+      set(state => {
+        const { [model]: _taken, ...rest } = state.workspaceModelFieldRequests;
+        return { workspaceModelFieldRequests: rest };
+      });
     }
-    return taken;
+    return count;
   },
 
   /**

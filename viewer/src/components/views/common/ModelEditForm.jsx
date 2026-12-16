@@ -28,8 +28,10 @@ const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyC
   // The open field row, as {kind, index}; UI-only, not an unsaved change.
   const [expandedField, setExpandedField] = useState(null);
   const validateExpression = useStore(state => state.validateExplorerExpression);
-  const pendingFields = useStore(state => state.workspaceModelPendingFields);
-  const takeWorkspaceModelFields = useStore(state => state.takeWorkspaceModelFields);
+  const fieldRequests = useStore(state => state.workspaceModelFieldRequests);
+  const takeWorkspaceModelFieldRequests = useStore(
+    state => state.takeWorkspaceModelFieldRequests
+  );
   const deleteModel = useStore(state => state.deleteModel);
   const checkCommitStatus = useStore(state => state.checkCommitStatus);
   const fetchSources = useStore(state => state.fetchSources);
@@ -136,16 +138,15 @@ const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyC
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [model]);
 
+  // The preview table's "+" asks for a field here, so there is one way to add one.
   useEffect(() => {
-    if (isCreate || !model?.name || !takeWorkspaceModelFields) return;
-    if (!pendingFields?.some(f => f.model === model.name)) return;
-    const taken = takeWorkspaceModelFields(model.name);
-    const toEntry = ({ name: fieldName, expression }) => ({ name: fieldName, expression });
-    const newMetrics = taken.filter(f => f.type === 'metric').map(toEntry);
-    const newDimensions = taken.filter(f => f.type !== 'metric').map(toEntry);
-    if (newMetrics.length) setMetrics(current => [...current, ...newMetrics]);
-    if (newDimensions.length) setDimensions(current => [...current, ...newDimensions]);
-  }, [isCreate, model?.name, pendingFields, takeWorkspaceModelFields]);
+    if (isCreate || !model?.name || !fieldRequests?.[model.name]) return;
+    const count = takeWorkspaceModelFieldRequests(model.name);
+    if (!count) return;
+    const blanks = Array.from({ length: count }, () => ({ name: '', expression: '' }));
+    setDimensions([...dimensions, ...blanks]);
+    setExpandedField({ kind: 'dimension', index: dimensions.length + count - 1 });
+  }, [isCreate, model?.name, fieldRequests, takeWorkspaceModelFieldRequests, dimensions]);
 
   const dirty = isDirtyAgainst({ name, sql, source, dimensions, metrics });
 

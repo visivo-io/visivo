@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import CircularProgress from '@mui/material/CircularProgress';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
-import { PiPencilSimple } from 'react-icons/pi';
+import { PiPencilSimple, PiPlus } from 'react-icons/pi';
 import useStore from '../../../stores/store';
 import { useModelQueryJob } from '../../../hooks/useModelQueryJob';
 import { resolveModelSourceName } from '../../../utils/resolveModelSourceName';
@@ -10,7 +10,6 @@ import DataTable from '../../common/DataTable';
 import DraggableColumnHeader from '../../explorer/DraggableColumnHeader';
 import useFieldColumns from '../../../hooks/useFieldColumns';
 import ColumnProfilePanel from '../../explorer/ColumnProfilePanel';
-import AddComputedColumnPopover from '../../explorer/AddComputedColumnPopover';
 import { inferColumnTypes } from '../../../utils/inferColumnTypes';
 import { computeColumnProfile } from '../../../utils/computeColumnProfile';
 import { getSourceDialect } from '../../../stores/explorerStore';
@@ -21,12 +20,7 @@ const ModelPreviewColumnHeader = props => (
 
 const isNamed = field => Boolean(field?.name?.trim());
 
-const ModelFieldsToolbar = ({ dimensions, metrics, summary, onAddField, onValidate }) => {
-  const existingNames = useMemo(
-    () => new Set([...dimensions, ...metrics].map(f => f.name)),
-    [dimensions, metrics]
-  );
-
+const ModelFieldsToolbar = ({ dimensions, metrics, summary, onAddField }) => {
   return (
     <div
       data-testid="model-semantic-fields"
@@ -56,12 +50,15 @@ const ModelFieldsToolbar = ({ dimensions, metrics, summary, onAddField, onValida
         <span className="text-[11px] text-gray-400">None yet</span>
       )}
       <div className="ml-auto">
-        <AddComputedColumnPopover
-          onAdd={onAddField}
-          onValidate={onValidate}
-          existingNames={existingNames}
-          placement="below"
-        />
+        <button
+          type="button"
+          onClick={onAddField}
+          className="p-1 rounded hover:bg-secondary-200 text-secondary-400 hover:text-secondary-600 transition-colors"
+          title="Add field"
+          data-testid="model-preview-add-field"
+        >
+          <PiPlus size={14} />
+        </button>
       </div>
     </div>
   );
@@ -150,8 +147,7 @@ const ModelPreview = ({ activeObject, record: providedRecord }) => {
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(1000);
   const [profileColumn, setProfileColumn] = useState(null);
-  const validateExpression = useStore(s => s.validateExplorerExpression);
-  const queueWorkspaceModelField = useStore(s => s.queueWorkspaceModelField);
+  const requestWorkspaceModelField = useStore(s => s.requestWorkspaceModelField);
 
   const sourceDialect = useMemo(
     () =>
@@ -164,13 +160,9 @@ const ModelPreview = ({ activeObject, record: providedRecord }) => {
       ),
     [sourceName, sources]
   );
-  const handleValidateField = useCallback(
-    expression => validateExpression?.(expression, sourceDialect),
-    [validateExpression, sourceDialect]
-  );
   const handleAddField = useCallback(
-    field => queueWorkspaceModelField?.(modelName, field),
-    [queueWorkspaceModelField, modelName]
+    () => requestWorkspaceModelField?.(modelName),
+    [requestWorkspaceModelField, modelName]
   );
 
   const handleRun = () => {
@@ -277,7 +269,6 @@ const ModelPreview = ({ activeObject, record: providedRecord }) => {
         dimensions={dimensions.filter(isNamed)}
         metrics={metrics.filter(isNamed)}
         onAddField={handleAddField}
-        onValidate={handleValidateField}
         summary={
           status === 'completed' && !error && hasRun ? (
             <span className="mr-3 text-[11px] text-gray-500" data-testid="model-preview-summary">
