@@ -49,8 +49,8 @@ const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyC
   });
   const [sql, setSql] = useState('');
   const [source, setSource] = useState(null); // Stored as ref(name) format
-  const [dimensions, setDimensions] = useState([]); // Inline dimensions
-  const [metrics, setMetrics] = useState([]); // Inline metrics
+  const [dimensions, setDimensions] = useState([]);
+  const [metrics, setMetrics] = useState([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);

@@ -11,7 +11,7 @@ import FieldSwapOfferBanner from './FieldSwapOfferBanner';
 import Select from '../../common/Select';
 import useEscapeToClose from '../../../hooks/useEscapeToClose';
 
-const TIER_HEADING = { model: 'MODELS', field: 'FIELDS', insight: 'INSIGHTS', chart: 'CHART' };
+const TIER_HEADING = { model: 'MODELS', field: 'METRICS / DIMENSIONS', insight: 'INSIGHTS', chart: 'CHART' };
 const TIER_ORDER = ['model', 'field', 'insight', 'chart'];
 
 const rowKey = row => `${row.type}:${row.name}`;
