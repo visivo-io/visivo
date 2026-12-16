@@ -405,6 +405,7 @@ const SQLEditor = ({
           <div className="flex-1 overflow-hidden flex">
             <div className="flex-1 min-w-0">
               <DataTable
+                variant="flush"
                 columns={dataTableColumns}
                 rows={paginatedRows}
                 totalRowCount={totalRowCount}

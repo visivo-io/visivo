@@ -2801,3 +2801,60 @@ describe('workspace pivot draft actions (VIS-1008)', () => {
     expect(result.success).toBe(true);
   });
 });
+
+describe('model field requests', () => {
+  beforeEach(() => {
+    act(() => useStore.setState({ workspaceModelFieldRequests: {} }));
+  });
+
+  it('counts requests per model and hands back only that model', () => {
+    act(() => {
+      useStore.getState().requestWorkspaceModelField('orders');
+      useStore.getState().requestWorkspaceModelField('orders');
+      useStore.getState().requestWorkspaceModelField('users');
+    });
+    let taken;
+    act(() => {
+      taken = useStore.getState().takeWorkspaceModelFieldRequests('orders');
+    });
+    expect(taken).toBe(2);
+    expect(useStore.getState().workspaceModelFieldRequests).toEqual({ users: 1 });
+  });
+
+  it('ignores a request without a model and takes nothing when none is waiting', () => {
+    act(() => useStore.getState().requestWorkspaceModelField(null));
+    expect(useStore.getState().takeWorkspaceModelFieldRequests('orders')).toBe(0);
+    expect(useStore.getState().workspaceModelFieldRequests).toEqual({});
+  });
+});
+
+describe('workspace live values', () => {
+  beforeEach(() => {
+    act(() => useStore.setState({ workspaceLiveValues: {} }));
+  });
+
+  it('keeps one entry per type and name', () => {
+    act(() => {
+      useStore.getState().setWorkspaceLiveValues('model', 'orders', { sql: 'a' });
+      useStore.getState().setWorkspaceLiveValues('metric', 'orders', { expression: 'b' });
+    });
+    expect(useStore.getState().workspaceLiveValues).toEqual({
+      'model:orders': { sql: 'a' },
+      'metric:orders': { expression: 'b' },
+    });
+  });
+
+  it('clears only the named entry', () => {
+    act(() => {
+      useStore.getState().setWorkspaceLiveValues('model', 'orders', { sql: 'a' });
+      useStore.getState().setWorkspaceLiveValues('model', 'users', { sql: 'b' });
+      useStore.getState().clearWorkspaceLiveValues('model', 'orders');
+    });
+    expect(useStore.getState().workspaceLiveValues).toEqual({ 'model:users': { sql: 'b' } });
+  });
+
+  it('ignores an entry with no type or name', () => {
+    act(() => useStore.getState().setWorkspaceLiveValues('model', '', { sql: 'a' }));
+    expect(useStore.getState().workspaceLiveValues).toEqual({});
+  });
+});

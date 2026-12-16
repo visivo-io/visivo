@@ -417,3 +417,18 @@ describe('DataTable', () => {
     });
   });
 });
+
+describe('DataTable variant', () => {
+  it('draws its own rounded card by default', () => {
+    render(<DataTable {...defaultProps} />);
+    expect(screen.getByTestId('data-table')).toHaveClass('rounded-lg', 'border', 'shadow-sm');
+  });
+
+  it('draws no frame of its own when flush', () => {
+    render(<DataTable {...defaultProps} variant="flush" />);
+    const table = screen.getByTestId('data-table');
+    expect(table).not.toHaveClass('rounded-lg');
+    expect(table).not.toHaveClass('border');
+    expect(table).not.toHaveClass('shadow-sm');
+  });
+});

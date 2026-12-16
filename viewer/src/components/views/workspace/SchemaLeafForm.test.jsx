@@ -27,6 +27,8 @@ const mockActions = {
   closeWorkspaceTab: jest.fn(),
   fetchMetrics: jest.fn(),
   fetchCharts: jest.fn(),
+  setWorkspaceLiveValues: jest.fn(),
+  clearWorkspaceLiveValues: jest.fn(),
 };
 const mockSaveNow = jest.fn();
 const mockScheduleSave = jest.fn();
@@ -623,5 +625,42 @@ describe('SchemaLeafForm — a model-scoped field keeps its parent on save', () 
 
     await waitFor(() => expect(mockSaveNow).toHaveBeenCalled());
     expect(mockSaveNow.mock.calls[0][0]).not.toHaveProperty('parentModel');
+  });
+});
+
+describe('live values for the canvas', () => {
+  const record = {
+    name: 'revenue',
+    status: 'PUBLISHED',
+    parentModel: 'orders',
+    config: { name: 'revenue', expression: 'sum(amount)' },
+  };
+
+  it('publishes the unsaved expression so the inspector profiles it', async () => {
+    await renderAndSettle(<SchemaLeafForm type="metric" record={record} onClose={jest.fn()} />);
+    expect(mockActions.setWorkspaceLiveValues).toHaveBeenCalledWith(
+      'metric',
+      'revenue',
+      expect.objectContaining({ expression: 'sum(amount)' })
+    );
+  });
+
+  it('clears them when the form closes', async () => {
+    const { unmount } = await renderAndSettle(
+      <SchemaLeafForm type="metric" record={record} onClose={jest.fn()} />
+    );
+    unmount();
+    expect(mockActions.clearWorkspaceLiveValues).toHaveBeenCalledWith('metric', 'revenue');
+  });
+
+  it('publishes nothing for a relation', async () => {
+    await renderAndSettle(
+      <SchemaLeafForm
+        type="relation"
+        record={{ name: 'r', status: 'PUBLISHED', config: { name: 'r', condition: 'x' } }}
+        onClose={jest.fn()}
+      />
+    );
+    expect(mockActions.setWorkspaceLiveValues).not.toHaveBeenCalled();
   });
 });

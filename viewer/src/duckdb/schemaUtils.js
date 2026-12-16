@@ -80,6 +80,7 @@ const CHAR_WIDTH_PX = 7;
 // Overhead: type icon (14) + gap (6) + gap (6) + sort icon space (14) + gap (6) + info button (22) + padding (24)
 const HEADER_OVERHEAD_PX = 92;
 const MIN_COLUMN_WIDTH = 120;
+const ERROR_ICON_PX = 20;
 // Fits "YYYY-MM-DD HH:MM:SS.sss" in the cell's text-sm mono font plus padding.
 const MIN_TIMESTAMP_COLUMN_WIDTH = 232;
 
@@ -101,3 +102,12 @@ export const calculateColumnWidth = (columnName, normalizedType) => {
   const textWidth = columnName.length * CHAR_WIDTH_PX;
   return Math.max(minColumnWidth(normalizedType), textWidth + HEADER_OVERHEAD_PX);
 };
+
+/**
+ * Width that shows a column's whole header label, including the error icon a failing column adds.
+ * @param {Object} column - Column metadata (name, displayName, normalizedType, computedError)
+ * @returns {number} Width in pixels
+ */
+export const headerFitWidth = column =>
+  calculateColumnWidth(column.displayName || column.name, column.normalizedType) +
+  (column.computedError ? ERROR_ICON_PX : 0);

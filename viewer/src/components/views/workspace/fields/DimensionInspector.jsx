@@ -92,14 +92,19 @@ const DimensionInspector = ({ activeObject, record: providedRecord }) => {
     [dimensions, name]
   );
 
+  const liveField = useStore(s => (name ? s.workspaceLiveValues?.[`dimension:${name}`] : null));
   const expression = useMemo(() => {
+    if (liveField?.expression) return liveField.expression;
     const cfg = fieldRecord?.config || providedRecord || null;
     return cfg?.expression || null;
-  }, [fieldRecord, providedRecord]);
+  }, [liveField, fieldRecord, providedRecord]);
 
   const { parentModelName, modelConfig, sourceName, status: parentStatus } =
     useFieldParentModel(fieldRecord);
-  const modelSql = modelConfig?.sql || null;
+  const liveModel = useStore(s =>
+    parentModelName ? s.workspaceLiveValues?.[`model:${parentModelName}`] : null
+  );
+  const modelSql = liveModel?.sql || modelConfig?.sql || null;
 
   const db = useDuckDB();
   const { status: jobStatus, progressMessage, result, error, isRunning, executeQuery, reset } =

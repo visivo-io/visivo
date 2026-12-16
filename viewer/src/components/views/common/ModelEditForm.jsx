@@ -34,14 +34,18 @@ const fieldsOfKind = (fields, kind) =>
  */
 const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyChange }) => {
   const validateExpression = useStore(state => state.validateExplorerExpression);
+  const fieldRequests = useStore(state => state.workspaceModelFieldRequests);
+  const takeWorkspaceModelFieldRequests = useStore(
+    state => state.takeWorkspaceModelFieldRequests
+  );
   const deleteModel = useStore(state => state.deleteModel);
   const checkCommitStatus = useStore(state => state.checkCommitStatus);
   const fetchSources = useStore(state => state.fetchSources);
   const sources = useStore(state => state.sources);
   const defaults = useStore(state => state.defaults);
   const fetchDefaults = useStore(state => state.fetchDefaults);
-  const setWorkspaceModelSqlDraft = useStore(state => state.setWorkspaceModelSqlDraft);
-  const clearWorkspaceModelSqlDraft = useStore(state => state.clearWorkspaceModelSqlDraft);
+  const setWorkspaceLiveValues = useStore(state => state.setWorkspaceLiveValues);
+  const clearWorkspaceLiveValues = useStore(state => state.clearWorkspaceLiveValues);
 
   const isCreate = !model;
 
@@ -135,17 +139,24 @@ const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyC
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [model]);
 
+  // The preview table's "+" asks for a field here, so there is one way to add one.
+  useEffect(() => {
+    if (isCreate || !model?.name || !fieldRequests?.[model.name]) return;
+    const count = takeWorkspaceModelFieldRequests(model.name);
+    if (count) appendBlankFields(count);
+  }, [isCreate, model?.name, fieldRequests, takeWorkspaceModelFieldRequests]);
+
   const dirty = isDirtyAgainst({ name, sql, source, dimensions, metrics });
 
-  // VIS-1221: mirror the live SQL into the store so the center-canvas
-  // ModelPreview's Run executes what's in the editor, not the saved config.sql.
-  // Cleared on unmount so a non-editing preview falls back to the saved SQL.
+  // The canvas runs and profiles what is in this form, not only the last save.
+  const liveName = isCreate ? null : model?.name;
   useEffect(() => {
-    if (name) setWorkspaceModelSqlDraft(name, sql);
-  }, [name, sql, setWorkspaceModelSqlDraft]);
+    if (liveName) setWorkspaceLiveValues('model', liveName, { sql, source, dimensions, metrics });
+  }, [liveName, sql, source, dimensions, metrics, setWorkspaceLiveValues]);
   useEffect(() => {
-    return () => clearWorkspaceModelSqlDraft();
-  }, [clearWorkspaceModelSqlDraft]);
+    if (!liveName) return undefined;
+    return () => clearWorkspaceLiveValues('model', liveName);
+  }, [liveName, clearWorkspaceLiveValues]);
 
   // Report upward so the tab strip's unsaved dot and its guarded close reflect
   // real edits (VIS-1133) — the rail clears it on unmount.
