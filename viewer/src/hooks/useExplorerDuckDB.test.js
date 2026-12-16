@@ -133,7 +133,7 @@ describe('useExplorerDuckDB', () => {
     });
     expect(getConnection).toHaveBeenCalledWith(mockDb);
     expect(mockDb.registerFileText).toHaveBeenCalled();
-    expect(mockConn.query).toHaveBeenCalledWith(expect.stringContaining('CREATE TABLE'));
+    expect(mockConn.query).toHaveBeenCalledWith(expect.stringContaining('CREATE OR REPLACE TABLE'));
     expect(mockDb.dropFile).toHaveBeenCalled();
   });
 

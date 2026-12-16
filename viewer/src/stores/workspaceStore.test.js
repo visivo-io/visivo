@@ -2833,3 +2833,34 @@ describe('pending model fields', () => {
     expect(useStore.getState().workspaceModelPendingFields).toEqual([]);
   });
 });
+
+describe('workspace live values', () => {
+  beforeEach(() => {
+    act(() => useStore.setState({ workspaceLiveValues: {} }));
+  });
+
+  it('keeps one entry per type and name', () => {
+    act(() => {
+      useStore.getState().setWorkspaceLiveValues('model', 'orders', { sql: 'a' });
+      useStore.getState().setWorkspaceLiveValues('metric', 'orders', { expression: 'b' });
+    });
+    expect(useStore.getState().workspaceLiveValues).toEqual({
+      'model:orders': { sql: 'a' },
+      'metric:orders': { expression: 'b' },
+    });
+  });
+
+  it('clears only the named entry', () => {
+    act(() => {
+      useStore.getState().setWorkspaceLiveValues('model', 'orders', { sql: 'a' });
+      useStore.getState().setWorkspaceLiveValues('model', 'users', { sql: 'b' });
+      useStore.getState().clearWorkspaceLiveValues('model', 'orders');
+    });
+    expect(useStore.getState().workspaceLiveValues).toEqual({ 'model:users': { sql: 'b' } });
+  });
+
+  it('ignores an entry with no type or name', () => {
+    act(() => useStore.getState().setWorkspaceLiveValues('model', '', { sql: 'a' }));
+    expect(useStore.getState().workspaceLiveValues).toEqual({});
+  });
+});

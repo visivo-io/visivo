@@ -25,6 +25,13 @@ jest.mock('@tanstack/react-virtual', () => ({
   }),
 }));
 
+let mockFieldColumns = { result: null, failedColumns: {}, computing: false };
+const mockUseFieldColumns = jest.fn(() => mockFieldColumns);
+jest.mock('../../../hooks/useFieldColumns', () => ({
+  __esModule: true,
+  default: (...args) => mockUseFieldColumns(...args),
+}));
+
 jest.mock('../../../hooks/useModelQueryJob', () => ({
   useModelQueryJob: () => mockJobState,
 }));
@@ -42,7 +49,7 @@ const seed = (models = [], sources = [], defaults = null, fields = {}) => {
       fetchDefaults: jest.fn(),
       fetchDimensions: jest.fn(),
       fetchMetrics: jest.fn(),
-      workspaceModelSqlDraft: null,
+      workspaceLiveValues: {},
     });
   });
 };
@@ -50,6 +57,8 @@ const seed = (models = [], sources = [], defaults = null, fields = {}) => {
 describe('ModelPreview (VIS-801)', () => {
   beforeEach(() => {
     mockExecuteQuery.mockClear();
+    mockUseFieldColumns.mockClear();
+    mockFieldColumns = { result: null, failedColumns: {}, computing: false };
     mockJobState = {
       status: null,
       progress: 0,
@@ -103,7 +112,11 @@ describe('ModelPreview (VIS-801)', () => {
   test('Run executes the live rail-editor SQL over the saved config SQL (VIS-1221)', () => {
     seed([{ name: 'orders', config: { sql: 'SELECT 1', source: '${ref(db)}' } }], [{ name: 'db' }]);
     act(() => {
-      useStore.setState({ workspaceModelSqlDraft: { name: 'orders', sql: 'SELECT 2 AS len' } });
+      useStore.setState({
+        workspaceLiveValues: {
+          'model:orders': { sql: 'SELECT 2 AS len', source: '${ref(db)}', dimensions: [], metrics: [] },
+        },
+      });
     });
     render(<ModelPreview activeObject={{ type: 'model', name: 'orders' }} />);
     fireEvent.click(screen.getByTestId('model-preview-run'));
@@ -113,7 +126,11 @@ describe('ModelPreview (VIS-801)', () => {
   test('ignores a draft scoped to a DIFFERENT model — runs the saved SQL', () => {
     seed([{ name: 'orders', config: { sql: 'SELECT 1', source: '${ref(db)}' } }], [{ name: 'db' }]);
     act(() => {
-      useStore.setState({ workspaceModelSqlDraft: { name: 'other', sql: 'SELECT 999' } });
+      useStore.setState({
+        workspaceLiveValues: {
+          'model:other': { sql: 'SELECT 999', source: null, dimensions: [], metrics: [] },
+        },
+      });
     });
     render(<ModelPreview activeObject={{ type: 'model', name: 'orders' }} />);
     fireEvent.click(screen.getByTestId('model-preview-run'));
@@ -189,22 +206,6 @@ describe('ModelPreview (VIS-801)', () => {
     expect(screen.getByTestId('model-preview-empty')).toHaveTextContent(/not found/i);
   });
 
-  test('renders the Semantic Fields strip with the model dimension + metric pills (VIS-1009)', () => {
-    seed(
-      [{ name: 'orders', config: { sql: 'SELECT 1', source: '${ref(db)}' } }],
-      [{ name: 'db' }],
-      null,
-      {
-        dimensions: [{ name: 'region', parentModel: 'orders', config: { expression: 'region' } }],
-        metrics: [{ name: 'revenue', parentModel: 'orders', config: { expression: 'SUM(r)' } }],
-      }
-    );
-    render(<ModelPreview activeObject={{ type: 'model', name: 'orders' }} />);
-    expect(screen.getByTestId('model-semantic-fields')).toBeInTheDocument();
-    expect(screen.getByTestId('model-field-pill-dimension-region')).toBeInTheDocument();
-    expect(screen.getByTestId('model-field-pill-metric-revenue')).toBeInTheDocument();
-  });
-
   test('SemanticFieldsStrip tolerates dimensions/metrics being non-arrays (not just an empty array)', () => {
     seed([{ name: 'orders', config: { sql: 'SELECT 1', source: '${ref(db)}' } }], [{ name: 'db' }]);
     act(() => {
@@ -214,6 +215,99 @@ describe('ModelPreview (VIS-801)', () => {
       render(<ModelPreview activeObject={{ type: 'model', name: 'orders' }} />)
     ).not.toThrow();
     expect(screen.getByText('None yet')).toBeInTheDocument();
+  });
+
+  test('lists the saved model fields as pills', () => {
+    seed([
+      {
+        name: 'orders',
+        config: {
+          sql: 'SELECT 1',
+          source: '${ref(db)}',
+          dimensions: [{ name: 'region', expression: 'region' }],
+          metrics: [{ name: 'revenue', expression: 'SUM(r)' }],
+        },
+      },
+    ], [{ name: 'db' }]);
+    render(<ModelPreview activeObject={{ type: 'model', name: 'orders' }} />);
+    expect(screen.getByTestId('model-field-pill-dimension-region')).toBeInTheDocument();
+    expect(screen.getByTestId('model-field-pill-metric-revenue')).toBeInTheDocument();
+  });
+
+  test('lists and runs the unsaved fields from the edit panel', () => {
+    seed(
+      [{ name: 'orders', config: { sql: 'SELECT 1', source: '${ref(db)}', metrics: [] } }],
+      [{ name: 'db', type: 'duckdb' }]
+    );
+    act(() => {
+      useStore.setState({
+        workspaceLiveValues: {
+          'model:orders': {
+            sql: 'SELECT 1',
+            source: '${ref(db)}',
+            dimensions: [{ name: 'region', expression: 'region' }, { name: '', expression: '' }],
+            metrics: [{ name: 'total', expression: 'SUM(x)' }],
+          },
+        },
+      });
+    });
+    render(<ModelPreview activeObject={{ type: 'model', name: 'orders' }} />);
+    expect(screen.getByTestId('model-field-pill-metric-total')).toBeInTheDocument();
+    expect(mockUseFieldColumns).toHaveBeenLastCalledWith(null, [
+      { name: 'region', expression: 'region', type: 'dimension', sourceDialect: undefined },
+      { name: 'total', expression: 'SUM(x)', type: 'metric', sourceDialect: undefined },
+    ]);
+  });
+
+  test('passes the source dialect so field expressions are translated to DuckDB', () => {
+    seed(
+      [
+        {
+          name: 'orders',
+          config: {
+            sql: 'SELECT 1',
+            source: '${ref(pg)}',
+            dimensions: [{ name: 'd', expression: 'x' }],
+          },
+        },
+      ],
+      [{ name: 'pg', type: 'postgresql' }]
+    );
+    render(<ModelPreview activeObject={{ type: 'model', name: 'orders' }} />);
+    expect(mockUseFieldColumns.mock.calls.at(-1)[1][0].sourceDialect).toBe('postgres');
+  });
+
+  test('field columns join the table, colour-coded by type, with errors on the header', () => {
+    mockJobState.status = 'completed';
+    mockJobState.result = { columns: ['x'], rows: [{ x: 1 }] };
+    mockFieldColumns = {
+      result: {
+        columns: ['x', 'region', 'total'],
+        rows: [{ x: 1, region: 'east', total: 9 }],
+        row_count: 1,
+      },
+      failedColumns: { region: 'no such column' },
+      computing: false,
+    };
+    seed(
+      [
+        {
+          name: 'orders',
+          config: {
+            sql: 'SELECT 1',
+            source: '${ref(db)}',
+            dimensions: [{ name: 'region', expression: 'bad' }],
+            metrics: [{ name: 'total', expression: 'SUM(x)' }],
+          },
+        },
+      ],
+      [{ name: 'db' }]
+    );
+    render(<ModelPreview activeObject={{ type: 'model', name: 'orders' }} />);
+    fireEvent.click(screen.getByTestId('model-preview-run'));
+    expect(screen.getByTestId('model-preview-col-total').className).toMatch(/border-t-2/);
+    expect(screen.getByTestId('model-preview-col-region')).toHaveAttribute('title', 'no such column');
+    expect(screen.getByTestId('model-preview-col-x').className).not.toMatch(/border-t-2/);
   });
 
   test('a model that owns no fields shows none, with the Add field button', () => {
@@ -256,21 +350,6 @@ describe('ModelPreview (VIS-801)', () => {
     render(<ModelPreview activeObject={{ type: 'model', name: 'missing' }} />);
     expect(fetchModels).toHaveBeenCalledTimes(1);
     expect(fetchSources).toHaveBeenCalledTimes(1);
-  });
-
-  test('SemanticFieldsStrip fetches dimensions/metrics at most once when they resolve EMPTY (unbounded-loop regression)', () => {
-    const fetchDimensions = emptyRefetcher('dimensions');
-    const fetchMetrics = emptyRefetcher('metrics');
-    seed([{ name: 'orders', config: { sql: 'SELECT 1', source: '${ref(db)}' } }], [{ name: 'db' }]);
-    act(() => {
-      useStore.setState({
-        fetchDimensions,
-        fetchMetrics,
-      });
-    });
-    render(<ModelPreview activeObject={{ type: 'model', name: 'orders' }} />);
-    expect(fetchDimensions).toHaveBeenCalledTimes(1);
-    expect(fetchMetrics).toHaveBeenCalledTimes(1);
   });
 
   test('renders the running state with progress while the query executes', () => {
@@ -371,21 +450,6 @@ describe('ModelPreview (VIS-801)', () => {
   // csvScriptModel/localMergeModel by name" cases were deleted along with the
   // behavior they covered. The `models`-only resolution + not-found fallthrough
   // remain exercised by the tests below.
-
-  test('SemanticFieldsStrip resolves ownership via config.model when parentModel is absent', () => {
-    seed(
-      [{ name: 'orders', config: { sql: 'SELECT 1', source: '${ref(db)}' } }],
-      [{ name: 'db' }],
-      null,
-      {
-        dimensions: [{ name: 'region', config: { model: 'orders', expression: 'region' } }], // no parentModel
-        metrics: [{ name: 'revenue', config: { model: 'orders', expression: 'SUM(r)' } }], // no parentModel
-      }
-    );
-    render(<ModelPreview activeObject={{ type: 'model', name: 'orders' }} />);
-    expect(screen.getByTestId('model-field-pill-dimension-region')).toBeInTheDocument();
-    expect(screen.getByTestId('model-field-pill-metric-revenue')).toBeInTheDocument();
-  });
 
   test('with no activeObject at all, shows "No model selected." rather than a not-found message', () => {
     seed([], []);

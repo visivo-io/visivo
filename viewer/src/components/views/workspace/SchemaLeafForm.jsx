@@ -199,6 +199,17 @@ const SchemaLeafForm = ({ type, record, isCreate = false, onClose, onSave, onGoB
 
   const dirty = isDirtyAgainst(config);
 
+  const liveType = isEditMode && (type === 'metric' || type === 'dimension') ? type : null;
+  const setWorkspaceLiveValues = store.setWorkspaceLiveValues;
+  const clearWorkspaceLiveValues = store.clearWorkspaceLiveValues;
+  useEffect(() => {
+    if (liveType && recordName) setWorkspaceLiveValues?.(liveType, recordName, config);
+  }, [liveType, recordName, config, setWorkspaceLiveValues]);
+  useEffect(() => {
+    if (!liveType || !recordName) return undefined;
+    return () => clearWorkspaceLiveValues?.(liveType, recordName);
+  }, [liveType, recordName, clearWorkspaceLiveValues]);
+
   // Report upward so the tab strip's unsaved dot + guarded close reflect edits.
   useEffect(() => {
     if (onDirtyChange) onDirtyChange(dirty);
