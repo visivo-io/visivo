@@ -196,6 +196,37 @@ describe('workspaceCollisionDetection — canvas item drag (VIS-974)', () => {
   });
 });
 
+describe('workspaceCollisionDetection — library drag released off every target', () => {
+  const rect = (left, top, width, height) => ({
+    left,
+    top,
+    width,
+    height,
+    right: left + width,
+    bottom: top + height,
+  });
+  const sqlEditor = { id: 'sql-editor-drop', data: { current: { type: 'sql-editor-drop' } } };
+  const args = pointerCoordinates => ({
+    active: { data: { current: { source: 'library', type: 'sourceTable' } } },
+    droppableContainers: [sqlEditor],
+    droppableRects: new Map([['sql-editor-drop', rect(324, 243, 592, 42)]]),
+    pointerCoordinates,
+    collisionRect: rect(110, 250, 300, 24),
+  });
+
+  test('lands nowhere when the pointer is off the editor, even if the dragged row overlaps it', () => {
+    expect(workspaceCollisionDetection(args({ x: 260, y: 262 }))).toEqual([]);
+  });
+
+  test('lands on the editor when the pointer is over it', () => {
+    expect(workspaceCollisionDetection(args({ x: 500, y: 262 }))[0].id).toBe('sql-editor-drop');
+  });
+
+  test('a keyboard drag, which has no pointer, still lands by box overlap', () => {
+    expect(workspaceCollisionDetection(args(null))[0].id).toBe('sql-editor-drop');
+  });
+});
+
 describe('mapDragStartData — drag preview mapping (VIS-901 #5)', () => {
   test('returns null for no payload', () => {
     expect(mapDragStartData(null)).toBeNull();

@@ -140,8 +140,9 @@ export const workspaceCollisionDetection = args => {
     );
   }
   const scoped = { ...args, droppableContainers };
-  const hits = pointerWithin(scoped);
-  return hits.length > 0 ? hits : rectIntersection(scoped);
+  // A pointer drag lands only where the pointer is; box overlap is for keyboard drags.
+  if (args.pointerCoordinates) return pointerWithin(scoped);
+  return rectIntersection(scoped);
 };
 
 /** Read the live shell-level drag state ({ kind, name, level } | null). */
