@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { TEXT_INSERT_DROP } from '../../../hooks/useTextInsertDrop';
 import {
   DndContext,
   DragOverlay,
@@ -268,6 +269,16 @@ export const routeWorkspaceDragEnd = (
       dropData.onChange({ type: dragData.type, name: dragData.name });
     }
     return 'ref_accepted';
+  }
+
+  // A plain text input (a model's SQL, a field expression) takes the dragged
+  // item's bare name at its cursor; it reads columns directly, so no ref().
+  if (dropData.kind === TEXT_INSERT_DROP) {
+    if (!(dropData.accepts || []).includes(dragData.type) || !dragData.name) {
+      return 'text_insert_rejected';
+    }
+    dropData.onInsertText?.(dragData.name);
+    return 'text_insert_accepted';
   }
 
   // ── Branch 2b: any compatible drag → a RefTextArea (VIS-1243) ───────────

@@ -1852,3 +1852,36 @@ describe('routeExplorationDragEnd (Explore 2.0 Phase 3a)', () => {
     expect(result).toBe('noop');
   });
 });
+
+describe('routeWorkspaceDragEnd — text-insert inputs', () => {
+  const drop = (drag, accepts, onInsertText) =>
+    routeWorkspaceDragEnd(
+      {
+        active: { data: { current: drag } },
+        over: { data: { current: { kind: 'text-insert', accepts, onInsertText } } },
+      },
+      {}
+    );
+
+  test('an accepted column goes in at the cursor by its bare name', () => {
+    const onInsertText = jest.fn();
+    expect(drop({ type: 'column', name: 'amount' }, ['column'], onInsertText)).toBe(
+      'text_insert_accepted'
+    );
+    expect(onInsertText).toHaveBeenCalledWith('amount');
+  });
+
+  test('a source table goes in by name where tables are accepted', () => {
+    const onInsertText = jest.fn();
+    drop({ source: 'library', type: 'sourceTable', name: 'orders' }, ['sourceTable'], onInsertText);
+    expect(onInsertText).toHaveBeenCalledWith('orders');
+  });
+
+  test('a type the input does not accept is refused', () => {
+    const onInsertText = jest.fn();
+    expect(drop({ source: 'library', type: 'chart', name: 'c' }, ['column'], onInsertText)).toBe(
+      'text_insert_rejected'
+    );
+    expect(onInsertText).not.toHaveBeenCalled();
+  });
+});
