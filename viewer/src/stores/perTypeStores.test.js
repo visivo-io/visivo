@@ -182,7 +182,7 @@ describe.each([
 
   it('does not refetch the models for a project-level field', async () => {
     const { store, fetchModels } = setup([]);
-    await store.get()[save]('f', { expression: '${ref(orders).x}' });
+    await store.get()[save]('f', { expression: '$' + '{ref(orders).x}' });
     expect(fetchModels).not.toHaveBeenCalled();
   });
 
