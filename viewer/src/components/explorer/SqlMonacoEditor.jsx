@@ -20,6 +20,7 @@ const BASE_OPTIONS = {
   suggestOnTriggerCharacters: true,
   acceptSuggestionOnEnter: 'on',
   tabCompletion: 'on',
+  fixedOverflowWidgets: true,
 };
 
 const SqlMonacoEditor = ({
