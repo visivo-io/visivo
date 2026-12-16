@@ -1,4 +1,10 @@
-import { normalizeColumnType, parseSchema, calculateColumnWidth, COLUMN_TYPES } from './schemaUtils';
+import {
+  normalizeColumnType,
+  parseSchema,
+  calculateColumnWidth,
+  headerFitWidth,
+  COLUMN_TYPES,
+} from './schemaUtils';
 
 describe('normalizeColumnType', () => {
   it('maps INTEGER to number', () => {
@@ -97,5 +103,23 @@ describe('parseSchema', () => {
       { name: 'id', duckdbType: 'INTEGER', normalizedType: 'number' },
       { name: 'name', duckdbType: 'VARCHAR', normalizedType: 'string' },
     ]);
+  });
+});
+
+describe('headerFitWidth', () => {
+  it('uses the display name when there is one', () => {
+    expect(headerFitWidth({ name: 'a', displayName: 'a much longer label', normalizedType: 'string' })).toBe(
+      calculateColumnWidth('a much longer label', 'string')
+    );
+  });
+
+  it('adds room for the error icon on a failing column', () => {
+    const ok = headerFitWidth({ name: 'customer_lifetime_value', normalizedType: 'number' });
+    const failed = headerFitWidth({
+      name: 'customer_lifetime_value',
+      normalizedType: 'number',
+      computedError: 'bad expression',
+    });
+    expect(failed).toBeGreaterThan(ok);
   });
 });

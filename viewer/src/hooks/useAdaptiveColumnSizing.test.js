@@ -1,6 +1,6 @@
 import { renderHook, act } from '@testing-library/react';
 import { useAdaptiveColumnSizing } from './useAdaptiveColumnSizing';
-import { calculateColumnWidth, minColumnWidth, COLUMN_TYPES } from '../duckdb/schemaUtils';
+import { headerFitWidth, minColumnWidth, COLUMN_TYPES } from '../duckdb/schemaUtils';
 
 // Mock ResizeObserver: capture the most recent callback so tests can drive
 // width changes synchronously.
@@ -57,57 +57,55 @@ describe('useAdaptiveColumnSizing', () => {
 
     expect(result.current.isCompressed).toBe(false);
     for (const col of cols) {
-      const expected = calculateColumnWidth(col.displayName, col.normalizedType);
+      const expected = headerFitWidth(col);
       expect(result.current.columnSizing[col.name]).toBe(expected);
     }
   });
 
-  it('compresses columns when natural total exceeds container', () => {
+  it('keeps every column wide enough for its header when they overflow the container', () => {
     const cols = makeColumns(10, 'very_long_column_name_that_forces_wide_columns');
-    const ref = makeRef();
-    const { result } = renderHook(() => useAdaptiveColumnSizing(cols, ref));
+    const { result } = renderHook(() => useAdaptiveColumnSizing(cols, makeRef()));
 
-    fireResize(800); // Far less than the 10 wide columns need naturally
+    fireResize(800);
 
     expect(result.current.isCompressed).toBe(true);
-    const total = Object.values(result.current.columnSizing).reduce(
-      (s, w) => s + w,
-      0
-    );
-    // Compressed total should be near the container width (within rounding +
-    // floor at MIN_COMPRESSED_COLUMN_WIDTH = 80).
-    expect(total).toBeLessThanOrEqual(10 * 80 + 1); // floor case if 800/10=80
-    expect(total).toBeGreaterThanOrEqual(800 - 1);
+    for (const col of cols) {
+      expect(result.current.columnSizing[col.name]).toBe(headerFitWidth(col));
+    }
+    const total = Object.values(result.current.columnSizing).reduce((s, w) => s + w, 0);
+    expect(total).toBeGreaterThan(800);
   });
 
-  it('keeps manually-resized columns at their dragged width during compression', () => {
+  it('adds room for the error icon on a failing column', () => {
+    const cols = [
+      { name: 'ok', displayName: 'x_rounded', normalizedType: 'number' },
+      { name: 'bad', displayName: 'x_rounded', normalizedType: 'number', computedError: 'boom' },
+    ];
+    const { result } = renderHook(() => useAdaptiveColumnSizing(cols, makeRef()));
+    fireResize(200);
+    expect(result.current.columnSizing.bad).toBeGreaterThan(result.current.columnSizing.ok);
+  });
+
+  it('keeps manually-resized columns at their dragged width when the container shrinks', () => {
     const cols = makeColumns(4);
-    const ref = makeRef();
-    const { result } = renderHook(() => useAdaptiveColumnSizing(cols, ref));
+    const { result } = renderHook(() => useAdaptiveColumnSizing(cols, makeRef()));
 
     fireResize(1000);
 
-    // Simulate tanstack reporting an active resize on col1, then user
-    // releasing it at width 250.
     act(() => {
       result.current.setColumnSizingInfo({ isResizingColumn: 'col1' });
     });
     act(() => {
-      result.current.setColumnSizing(prev => ({ ...prev, col1: 250 }));
+      result.current.setColumnSizing(prev => ({ ...prev, col1: 90 }));
     });
     act(() => {
       result.current.setColumnSizingInfo({ isResizingColumn: false });
     });
 
-    // Now shrink the viewport to force compression.
     fireResize(400);
 
-    expect(result.current.isCompressed).toBe(true);
-    expect(result.current.columnSizing.col1).toBe(250);
-    // Other 3 columns split (400 - 250) = 150 → 50 each, but floored at 80.
-    expect(result.current.columnSizing.col0).toBeGreaterThanOrEqual(80);
-    expect(result.current.columnSizing.col0).toBe(result.current.columnSizing.col2);
-    expect(result.current.columnSizing.col0).toBe(result.current.columnSizing.col3);
+    expect(result.current.columnSizing.col1).toBe(90);
+    expect(result.current.columnSizing.col0).toBe(headerFitWidth(cols[0]));
   });
 
   it('does not override columnSizing while a resize is in progress', () => {
@@ -168,34 +166,14 @@ describe('useAdaptiveColumnSizing', () => {
     expect(result.current.columnSizing).toHaveProperty('other1');
   });
 
-  describe('date and timestamp columns when compressed', () => {
+  it('keeps date and timestamp columns wide enough for their values', () => {
     const columns = [
-      { name: 'id', displayName: 'id', normalizedType: COLUMN_TYPES.NUMBER },
-      { name: 'label', displayName: 'a longer label', normalizedType: COLUMN_TYPES.STRING },
       { name: 'day', displayName: 'day', normalizedType: COLUMN_TYPES.DATE },
       { name: 'at', displayName: 'at', normalizedType: COLUMN_TYPES.TIMESTAMP },
     ];
-    const sizeAt = width => {
-      const { result } = renderHook(() => useAdaptiveColumnSizing(columns, makeRef()));
-      fireResize(width);
-      expect(result.current.isCompressed).toBe(true);
-      return result.current.columnSizing;
-    };
-    it('keeps them wide enough for their values and lets the table overflow', () => {
-      const sizing = sizeAt(340);
-      expect(sizing.day).toBe(minColumnWidth(COLUMN_TYPES.DATE));
-      expect(sizing.at).toBe(minColumnWidth(COLUMN_TYPES.TIMESTAMP));
-      expect(sizing.id).toBe(80);
-      expect(sizing.label).toBe(80);
-    });
-
-    it('shares the width left over among the other columns', () => {
-      const sizing = sizeAt(620);
-      expect(sizing.at).toBe(minColumnWidth(COLUMN_TYPES.TIMESTAMP));
-      const rest = (620 - sizing.at) / 3;
-      expect(sizing.id).toBeCloseTo(rest);
-      expect(sizing.label).toBeCloseTo(rest);
-      expect(sizing.day).toBeCloseTo(rest);
-    });
+    const { result } = renderHook(() => useAdaptiveColumnSizing(columns, makeRef()));
+    fireResize(100);
+    expect(result.current.columnSizing.day).toBe(minColumnWidth(COLUMN_TYPES.DATE));
+    expect(result.current.columnSizing.at).toBe(minColumnWidth(COLUMN_TYPES.TIMESTAMP));
   });
 });

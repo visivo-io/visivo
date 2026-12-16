@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import DataTableHeader from '../components/common/DataTableHeader';
 import DataTableCell from '../components/common/DataTableCell';
 import DataTableGroupHeader from '../components/common/DataTableGroupHeader';
-import { calculateColumnWidth } from '../duckdb/schemaUtils';
+import { headerFitWidth } from '../duckdb/schemaUtils';
 import { COLUMN_TYPES } from '../duckdb/schemaUtils';
 
 const MIN_RESIZE_WIDTH = 60;
@@ -35,7 +35,7 @@ function buildLeafColumnDef(col, { sorting, onSortChange, onColumnProfileRequest
     cell: ({ getValue }) => (
       <DataTableCell value={getValue()} columnType={col.normalizedType} columnName={col.name} />
     ),
-    size: calculateColumnWidth(col.displayName || col.name, col.normalizedType),
+    size: headerFitWidth(col),
     minSize: MIN_RESIZE_WIDTH,
     meta: { isPivotRow: col.isPivotRow || false },
   };

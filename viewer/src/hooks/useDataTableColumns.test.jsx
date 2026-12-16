@@ -1,6 +1,6 @@
 import { renderHook } from '@testing-library/react';
 import { useDataTableColumns } from './useDataTableColumns.jsx';
-import { calculateColumnWidth } from '../duckdb/schemaUtils';
+import { headerFitWidth } from '../duckdb/schemaUtils';
 
 // Mock the child components to avoid importing their full dependency trees
 jest.mock('../components/common/DataTableHeader', () => {
@@ -62,7 +62,7 @@ describe('useDataTableColumns', () => {
     );
 
     testColumns.forEach((col, i) => {
-      const expectedWidth = calculateColumnWidth(col.name, col.normalizedType);
+      const expectedWidth = headerFitWidth(col);
       expect(result.current[i].size).toBe(expectedWidth);
     });
   });
