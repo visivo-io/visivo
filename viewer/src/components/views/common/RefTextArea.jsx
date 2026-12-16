@@ -1,5 +1,6 @@
 import React, { useState, useRef, useMemo, useCallback, useEffect, useId } from 'react';
 import { useDroppable } from '@dnd-kit/core';
+import { dropTargetClass, dropTargetState } from './dropTargetStyles';
 import { createPortal } from 'react-dom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import useStore from '../../../stores/store';
@@ -879,7 +880,7 @@ const RefTextArea = ({
   // accepted drops, and only in the Build rail (`droppable`). Opt-in so the 8+
   // other surfaces that share this component keep their current behaviour.
   const dropId = useId();
-  const { isOver, setNodeRef: setDropRef } = useDroppable({
+  const { isOver, setNodeRef: setDropRef, active: dropActive } = useDroppable({
     id: `ref-text-${dropId}`,
     data: {
       kind: 'ref-text',
@@ -897,6 +898,12 @@ const RefTextArea = ({
         ),
     },
     disabled: !acceptDrops || disabled,
+  });
+  const dropState = dropTargetState({
+    isOver,
+    draggedType: dropActive?.data?.current?.type,
+    accepts: type => allowedTypes.includes(type),
+    enabled: acceptDrops && !disabled,
   });
   const setContainerRef = useCallback(
     node => {
@@ -1071,9 +1078,8 @@ const RefTextArea = ({
 
   return (
     <div
-      className={`space-y-1 rounded-md transition-shadow ${
-        isOver ? 'ring-2 ring-primary-300 ring-offset-1' : ''
-      }`}
+      className={`space-y-1 rounded-md ${dropTargetClass(dropState)}`}
+      data-drop-state={dropState || undefined}
       ref={setContainerRef}
       data-has-cursor={hasCursor ? 'true' : 'false'}
       data-drop-target={acceptDrops ? 'ref-text' : undefined}

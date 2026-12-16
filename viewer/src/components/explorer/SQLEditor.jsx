@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useDroppable } from '@dnd-kit/core';
+import { dropTargetClass, dropTargetState } from '../views/common/dropTargetStyles';
 import { PiPlay, PiStop, PiX, PiKeyboard } from 'react-icons/pi';
 import { useModelQueryJob } from '../../hooks/useModelQueryJob';
 import SqlMonacoEditor from './SqlMonacoEditor';
@@ -8,6 +9,8 @@ import { computeColumnProfile } from '../../utils/computeColumnProfile';
 import DataTable from '../common/DataTable';
 import ColumnProfilePanel from './ColumnProfilePanel';
 import { recordOnboardingAction } from '../onboarding/onboardingState';
+
+const SQL_EDITOR_DROP_TYPES = ['sourceTable', 'sourceColumn', 'column'];
 
 const SQLEditor = ({
   initialValue = '',
@@ -171,10 +174,16 @@ const SQLEditor = ({
   // droppable" pattern) — the router (`WorkspaceDndContext.routeExplorationDragEnd`)
   // never needs to know HOW to reach a Monaco instance, just that the
   // droppable can insert text.
-  const { setNodeRef: setSqlDropRef, isOver: isSqlDropOver } = useDroppable({
+  const { setNodeRef: setSqlDropRef, isOver: isSqlDropOver, active: sqlDropActive } = useDroppable({
     id: 'sql-editor-drop',
     data: { type: 'sql-editor-drop', onInsertText: handleInsertTextAtCursor },
     disabled: !dropInsertEnabled,
+  });
+  const sqlDropState = dropTargetState({
+    isOver: isSqlDropOver,
+    draggedType: sqlDropActive?.data?.current?.type,
+    accepts: type => SQL_EDITOR_DROP_TYPES.includes(type),
+    enabled: dropInsertEnabled,
   });
 
   // Handle editor changes
@@ -353,9 +362,8 @@ const SQLEditor = ({
         ref={setSqlDropRef}
         data-testid="sql-editor-drop-zone"
         data-drop-over={isSqlDropOver ? 'true' : 'false'}
-        className={`bg-[#1E1E1E] ${
-          dropInsertEnabled && isSqlDropOver ? 'ring-2 ring-inset ring-primary-400' : ''
-        }`}
+        data-drop-state={sqlDropState || undefined}
+        className={`bg-[#1E1E1E] ${dropTargetClass(sqlDropState)}`}
         style={{ height }}
       >
         <SqlMonacoEditor

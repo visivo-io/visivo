@@ -40,6 +40,7 @@ describe('useTextInsertDrop', () => {
     expect(dropHighlightClass('over')).toMatch(/outline-solid/);
     expect(dropHighlightClass('over')).toMatch(/bg-primary-50/);
     expect(dropHighlightClass('invalid')).toMatch(/outline-highlight/);
-    expect(dropHighlightClass(null)).toBe('');
+    expect(dropHighlightClass(null)).toMatch(/outline-transparent/);
+    expect(dropHighlightClass(null)).not.toMatch(/outline-(dashed|solid)/);
   });
 });

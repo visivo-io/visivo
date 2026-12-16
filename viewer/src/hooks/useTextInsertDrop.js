@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { useDroppable } from '@dnd-kit/core';
-import { dropTargetClass } from '../components/views/common/dropTargetStyles';
+import { dropTargetClass, dropTargetState } from '../components/views/common/dropTargetStyles';
 
 export const TEXT_INSERT_DROP = 'text-insert';
 
@@ -17,13 +17,12 @@ export default function useTextInsertDrop({ accepts, onInsertText, disabled = fa
     data: { kind: TEXT_INSERT_DROP, accepts, onInsertText },
     disabled,
   });
-  const draggedType = active?.data?.current?.type;
-  let dropState = null;
-  if (!disabled && draggedType) {
-    const accepted = accepts.includes(draggedType);
-    if (isOver) dropState = accepted ? 'over' : 'invalid';
-    else if (accepted) dropState = 'available';
-  }
+  const dropState = dropTargetState({
+    isOver,
+    draggedType: active?.data?.current?.type,
+    accepts: type => accepts.includes(type),
+    enabled: !disabled,
+  });
   return { setNodeRef, dropState };
 }
 

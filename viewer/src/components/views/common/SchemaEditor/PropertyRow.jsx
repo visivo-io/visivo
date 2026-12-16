@@ -488,13 +488,9 @@ export function PropertyRow({
   return (
     <div
       ref={dropEnabled ? setNodeRef : undefined}
-      className={`flex flex-col gap-1.5 p-2.5 rounded-md transition-all duration-150 ${
-        isDropTarget
-          ? dropTargetClass('over')
-          : isDragEligibleForThisRow
-            ? dropTargetClass('available')
-            : 'bg-gray-50 hover:bg-gray-100'
-      }`}
+      className={`flex flex-col gap-1.5 p-2.5 rounded-md bg-gray-50 ${dropTargetClass(
+        isDropTarget ? 'over' : isDragEligibleForThisRow ? 'available' : null
+      )} ${isDragEligibleForThisRow || isDropTarget ? '' : 'hover:bg-gray-100'}`}
       data-testid={droppable ? `droppable-property-${path}` : undefined}
       data-drag-eligible={isDragEligibleForThisRow ? 'true' : undefined}
     >
