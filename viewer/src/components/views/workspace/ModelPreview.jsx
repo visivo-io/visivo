@@ -19,6 +19,8 @@ const ModelPreviewColumnHeader = props => (
   <DraggableColumnHeader {...props} sourceType="model-preview" testIdPrefix="model-preview-col" />
 );
 
+const isNamed = field => Boolean(field?.name?.trim());
+
 const ModelFieldsToolbar = ({ dimensions, metrics, summary, onAddField, onValidate }) => {
   const existingNames = useMemo(
     () => new Set([...dimensions, ...metrics].map(f => f.name)),
@@ -272,8 +274,8 @@ const ModelPreview = ({ activeObject, record: providedRecord }) => {
       </div>
 
       <ModelFieldsToolbar
-        dimensions={dimensions}
-        metrics={metrics}
+        dimensions={dimensions.filter(isNamed)}
+        metrics={metrics.filter(isNamed)}
         onAddField={handleAddField}
         onValidate={handleValidateField}
         summary={

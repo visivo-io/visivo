@@ -253,6 +253,7 @@ describe('ModelPreview (VIS-801)', () => {
     });
     render(<ModelPreview activeObject={{ type: 'model', name: 'orders' }} />);
     expect(screen.getByTestId('model-field-pill-metric-total')).toBeInTheDocument();
+    expect(screen.queryByTestId('model-field-pill-dimension-')).not.toBeInTheDocument();
     expect(mockUseFieldColumns).toHaveBeenLastCalledWith(null, [
       { name: 'region', expression: 'region', type: 'dimension', sourceDialect: undefined },
       { name: 'total', expression: 'SUM(x)', type: 'metric', sourceDialect: undefined },
