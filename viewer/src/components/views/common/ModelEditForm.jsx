@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import useTextInsertDrop from '../../../hooks/useTextInsertDrop';
+import DropTargetOverlay from './DropTargetOverlay';
 import useFormBaseline from '../../../hooks/useFormBaseline';
 import SqlMonacoEditor from '../../explorer/SqlMonacoEditor';
 import { resolveModelSourceName } from '../../../utils/resolveModelSourceName';
@@ -13,6 +15,8 @@ import FieldExpressionEditor, { FieldTypeBadge } from './FieldExpressionEditor';
 import { getSourceDialect } from '../../../stores/explorerStore';
 import useRenameFlow from '../../../hooks/useRenameFlow';
 import RenameImpactDialog from '../workspace/RenameImpactDialog';
+
+const SQL_DROP_TYPES = ['sourceTable', 'sourceColumn', 'column'];
 
 const toFieldList = (dimensions = [], metrics = []) => [
   ...metrics.map(f => ({ ...f, kind: 'metric' })),
@@ -88,6 +92,21 @@ const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyC
     expression => validateExpression?.(expression, sourceDialect),
     [validateExpression, sourceDialect]
   );
+
+  const sqlEditorRef = useRef(null);
+  const handleSqlEditorMount = useCallback(editor => {
+    sqlEditorRef.current = editor;
+  }, []);
+  const insertIntoSql = useCallback(text => {
+    const editor = sqlEditorRef.current;
+    if (!editor) return;
+    editor.focus();
+    editor.trigger('drop', 'type', { text });
+  }, []);
+  const { setNodeRef: setSqlDropRef, dropState: sqlDropState } = useTextInsertDrop({
+    accepts: SQL_DROP_TYPES,
+    onInsertText: insertIntoSql,
+  });
 
   const updateField = (index, patch) =>
     setFields(current => current.map((f, i) => (i === index ? { ...f, ...patch } : f)));
@@ -284,8 +303,14 @@ const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyC
           <label htmlFor="model-sql" className="block text-sm font-medium text-gray-700">
             SQL Query
           </label>
-          <div className="border border-gray-300 rounded-md overflow-hidden">
+          <div
+            ref={setSqlDropRef}
+            data-testid="model-sql-drop-zone"
+            data-drop-state={sqlDropState || undefined}
+            className="relative border border-gray-300 rounded-md overflow-hidden"
+          >
             <SqlMonacoEditor
+              onMount={handleSqlEditorMount}
               height={Math.max(160, (sql.split('\n').length + 1) * 19)}
               value={sql}
               onChange={setSql}
@@ -295,6 +320,12 @@ const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyC
                 folding: false,
                 lineDecorationsWidth: 12,
               }}
+            />
+            <DropTargetOverlay
+              state={sqlDropState}
+              label="Insert at cursor"
+              tone="dark"
+              testId="model-sql-drop-overlay"
             />
           </div>
           <p className="text-xs text-gray-500">
@@ -389,6 +420,7 @@ const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyC
                 >
                   <FieldExpressionEditor
                     variant="panel"
+                    acceptDrops
                     name={field.name || ''}
                     expression={field.expression || ''}
                     onNameChange={next => updateField(index, { name: next })}

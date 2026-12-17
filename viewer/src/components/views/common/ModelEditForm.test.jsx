@@ -29,12 +29,31 @@ jest.mock('../../../stores/store', () => ({
 }));
 
 // Monaco doesn't render in jsdom — swap in a plain textarea with the same contract.
-jest.mock('@monaco-editor/react', () => ({
-  __esModule: true,
-  default: ({ value, onChange }) => (
-    <textarea aria-label="code" value={value || ''} onChange={e => onChange?.(e.target.value)} />
-  ),
+const mockEditor = { focus: jest.fn(), trigger: jest.fn() };
+jest.mock('@monaco-editor/react', () => {
+  const { useEffect } = jest.requireActual('react');
+  const MockEditor = ({ value, onChange, onMount }) => {
+    useEffect(() => {
+      onMount?.(mockEditor, {});
+    }, [onMount]);
+    return (
+      <textarea aria-label="code" value={value || ''} onChange={e => onChange?.(e.target.value)} />
+    );
+  };
+  return { __esModule: true, default: MockEditor };
+});
+
+const mockDroppables = [];
+let mockActiveDrag = null;
+jest.mock('@dnd-kit/core', () => ({
+  ...jest.requireActual('@dnd-kit/core'),
+  useDroppable: args => {
+    mockDroppables.push(args);
+    return { setNodeRef: () => {}, isOver: false, active: mockActiveDrag };
+  },
 }));
+const lastDroppable = predicate =>
+  [...mockDroppables].reverse().find(d => !d.disabled && predicate(d.data));
 
 const mockUseSourceSchema = jest.fn(() => ({ tables: [], tableColumns: {}, isLoading: false }));
 jest.mock('../../../hooks/useSourceSchema', () => ({
@@ -717,5 +736,80 @@ describe("the preview table's add-field button", () => {
 
     expect(mockState.takeWorkspaceModelFieldRequests).not.toHaveBeenCalled();
     expect(screen.queryByTestId('field-card-2')).not.toBeInTheDocument();
+  });
+});
+
+describe('drop targets', () => {
+  beforeEach(() => {
+    mockDroppables.length = 0;
+    mockActiveDrag = null;
+  });
+
+  const dragging = type => {
+    mockActiveDrag = { data: { current: { type, name: 'x' } } };
+  };
+  const expressionOf = index =>
+    within(screen.getByTestId(`field-card-${index}`)).getByTestId('computed-col-expression');
+
+  it('nothing highlights before a drag starts', () => {
+    render(<ModelEditForm model={editModel()} onSave={jest.fn()} onCancel={jest.fn()} />);
+    expect(screen.getByTestId('model-sql-drop-zone')).not.toHaveAttribute('data-drop-state');
+    expect(screen.queryByTestId('model-sql-drop-overlay')).not.toBeInTheDocument();
+    expect(expressionOf(0)).not.toHaveAttribute('data-drop-state');
+  });
+
+  it('a dragged column lights up the SQL editor and every field expression', () => {
+    dragging('column');
+    render(<ModelEditForm model={editModel()} onSave={jest.fn()} onCancel={jest.fn()} />);
+    expect(screen.getByTestId('model-sql-drop-zone')).toHaveAttribute('data-drop-state', 'available');
+    expect(screen.getByTestId('model-sql-drop-overlay')).toHaveAttribute('data-drop-state', 'available');
+    expect(expressionOf(0)).toHaveAttribute('data-drop-state', 'available');
+    expect(expressionOf(1)).toHaveAttribute('data-drop-state', 'available');
+  });
+
+  it('a dragged table lights up only the SQL editor', () => {
+    dragging('sourceTable');
+    render(<ModelEditForm model={editModel()} onSave={jest.fn()} onCancel={jest.fn()} />);
+    expect(screen.getByTestId('model-sql-drop-zone')).toHaveAttribute('data-drop-state', 'available');
+    expect(expressionOf(0)).not.toHaveAttribute('data-drop-state');
+  });
+
+  it('the SQL editor takes a dragged table or column at its cursor', () => {
+    render(<ModelEditForm model={editModel()} onSave={jest.fn()} onCancel={jest.fn()} />);
+    const sqlDrop = lastDroppable(d => d.accepts.includes('sourceTable'));
+
+    expect(sqlDrop.data.accepts).toEqual(['sourceTable', 'sourceColumn', 'column']);
+    act(() => sqlDrop.data.onInsertText('orders'));
+    expect(mockEditor.trigger).toHaveBeenCalledWith('drop', 'type', { text: 'orders' });
+  });
+
+  it("a field's expression takes a dragged column at its cursor", () => {
+    render(<ModelEditForm model={editModel()} onSave={jest.fn()} onCancel={jest.fn()} />);
+    const expression = within(screen.getByTestId('field-card-1')).getByTestId(
+      'computed-col-expression'
+    );
+    expression.focus();
+    expression.setSelectionRange(0, 0);
+    const fieldDrops = mockDroppables.filter(
+      d => !d.disabled && d.data.accepts.includes('column') && !d.data.accepts.includes('sourceTable')
+    );
+
+    act(() => fieldDrops.at(-1).data.onInsertText('upper_'));
+
+    expect(expression).toHaveValue('upper_region');
+  });
+
+  it('a column dropped on an expression that has no cursor goes at the end', () => {
+    render(<ModelEditForm model={editModel()} onSave={jest.fn()} onCancel={jest.fn()} />);
+    const expression = within(screen.getByTestId('field-card-1')).getByTestId(
+      'computed-col-expression'
+    );
+    const fieldDrops = mockDroppables.filter(
+      d => !d.disabled && d.data.accepts.includes('column') && !d.data.accepts.includes('sourceTable')
+    );
+
+    act(() => fieldDrops.at(-1).data.onInsertText(' || amount'));
+
+    expect(expression).toHaveValue('region || amount');
   });
 });

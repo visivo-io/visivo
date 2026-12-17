@@ -2,11 +2,13 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PiCheckCircle, PiWarningCircle, PiSpinner } from 'react-icons/pi';
 import { getTypeColors } from './objectTypeConfigs';
 import { refKindsFor } from './fieldTypes';
+import useTextInsertDrop, { dropHighlightClass } from '../../../hooks/useTextInsertDrop';
 
 // A field nested in a model takes no ref(): the model's columns are read directly.
 const NESTED_FIELD_REF_KINDS = refKindsFor('metric', 'expression', { nested: true });
 const REF_PATTERN = /\$\{\s*ref\s*\(/;
 export const FIELD_VALIDATION_DEBOUNCE_MS = 750;
+const FIELD_DROP_TYPES = ['column', 'sourceColumn'];
 
 const STYLES = {
   compact: {
@@ -44,8 +46,12 @@ const FieldExpressionEditor = ({
   nameDisabled = false,
   autoFocus = false,
   variant = 'compact',
+  acceptDrops = false,
 }) => {
   const styles = STYLES[variant] || STYLES.compact;
+  const textareaRef = useRef(null);
+  const expressionRef = useRef(expression);
+  expressionRef.current = expression;
   const [validationResult, setValidationResult] = useState(null);
   const [isValidating, setIsValidating] = useState(false);
   const [detectedType, setDetectedType] = useState(null);
@@ -81,14 +87,34 @@ const FieldExpressionEditor = ({
     [onValidate]
   );
 
-  const handleExpressionChange = e => {
-    const next = e.target.value;
+  const changeExpression = next => {
     onExpressionChange(next);
     setValidationResult(null);
     setDetectedType(null);
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => runValidation(next), FIELD_VALIDATION_DEBOUNCE_MS);
   };
+
+  const insertAtCursor = text => {
+    const current = expressionRef.current || '';
+    const el = textareaRef.current;
+    const focused = el && el === document.activeElement;
+    const start = focused ? el.selectionStart : current.length;
+    const end = focused ? el.selectionEnd : current.length;
+    changeExpression(current.slice(0, start) + text + current.slice(end));
+  };
+  const { setNodeRef: setDropRef, dropState } = useTextInsertDrop({
+    accepts: FIELD_DROP_TYPES,
+    onInsertText: insertAtCursor,
+    disabled: !acceptDrops,
+  });
+  const setTextareaRef = useCallback(
+    node => {
+      textareaRef.current = node;
+      setDropRef(node);
+    },
+    [setDropRef]
+  );
 
   return (
     <div className="space-y-3" data-testid="field-expression-editor">
@@ -111,11 +137,13 @@ const FieldExpressionEditor = ({
         {/* Plain on purpose: NESTED_FIELD_REF_KINDS is empty, so a ref-insert menu would offer
             insertions the backend rejects. */}
         <textarea
+          ref={setTextareaRef}
           value={expression}
-          onChange={handleExpressionChange}
+          onChange={e => changeExpression(e.target.value)}
+          data-drop-state={dropState || undefined}
           placeholder="e.g., SUM(amount) or DATE_TRUNC('month', created_at)"
           rows={3}
-          className={`${styles.input} font-mono resize-none`}
+          className={`${styles.input} font-mono resize-none ${dropHighlightClass(dropState)}`}
           data-testid="computed-col-expression"
         />
         <p className="mt-1 text-[11px] text-secondary-400">

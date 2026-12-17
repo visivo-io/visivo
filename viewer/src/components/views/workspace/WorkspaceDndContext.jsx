@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { TEXT_INSERT_DROP } from '../../../hooks/useTextInsertDrop';
 import {
   DndContext,
   DragOverlay,
@@ -139,8 +140,9 @@ export const workspaceCollisionDetection = args => {
     );
   }
   const scoped = { ...args, droppableContainers };
-  const hits = pointerWithin(scoped);
-  return hits.length > 0 ? hits : rectIntersection(scoped);
+  // A pointer drag lands only where the pointer is; box overlap is for keyboard drags.
+  if (args.pointerCoordinates) return pointerWithin(scoped);
+  return rectIntersection(scoped);
 };
 
 /** Read the live shell-level drag state ({ kind, name, level } | null). */
@@ -268,6 +270,16 @@ export const routeWorkspaceDragEnd = (
       dropData.onChange({ type: dragData.type, name: dragData.name });
     }
     return 'ref_accepted';
+  }
+
+  // A plain text input (a model's SQL, a field expression) takes the dragged
+  // item's bare name at its cursor; it reads columns directly, so no ref().
+  if (dropData.kind === TEXT_INSERT_DROP) {
+    if (!(dropData.accepts || []).includes(dragData.type) || !dragData.name) {
+      return 'text_insert_rejected';
+    }
+    dropData.onInsertText?.(dragData.name);
+    return 'text_insert_accepted';
   }
 
   // ── Branch 2b: any compatible drag → a RefTextArea (VIS-1243) ───────────

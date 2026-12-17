@@ -1,6 +1,7 @@
 import React, { useState, useRef, useCallback, useMemo } from 'react';
 import { PiCaretDown, PiCaretRight, PiX, PiPlus, PiPencilSimple } from 'react-icons/pi';
 import { useDroppable } from '@dnd-kit/core';
+import { dropTargetClass, dropTargetState } from '../common/dropTargetStyles';
 import useStore from '../../../stores/store';
 import PanelMenu from '../../common/PanelMenu';
 import {
@@ -26,12 +27,18 @@ import {
 } from '../../../schemas/interactionHelp';
 
 const INSIGHT_COLORS = getTypeColors('insight');
+const INTERACTION_DROP_TYPES = ['column', 'sourceColumn', 'dimension', 'metric', 'input'];
 const InsightTypeIcon = getTypeIcon('insight');
 
 const InteractionRow = ({ interaction, index, insightName, updateInsightInteraction, handleRemoveInteraction }) => {
-  const { isOver, setNodeRef } = useDroppable({
+  const { isOver, setNodeRef, active } = useDroppable({
     id: `interaction-zone-${insightName}-${index}`,
     data: { type: 'interaction-zone', insightName, index },
+  });
+  const dropState = dropTargetState({
+    isOver,
+    draggedType: active?.data?.current?.type,
+    accepts: type => INTERACTION_DROP_TYPES.includes(type),
   });
 
   const interactionType = INTERACTION_HELP[interaction.type] ? interaction.type : 'filter';
@@ -50,7 +57,8 @@ const InteractionRow = ({ interaction, index, insightName, updateInsightInteract
       />
       <div
         ref={setNodeRef}
-        className={`flex-1 ${isOver ? 'ring-2 ring-primary-400 rounded' : ''}`}
+        className={`flex-1 rounded ${dropTargetClass(dropState)}`}
+        data-drop-state={dropState || undefined}
         data-testid={`interaction-value-field-${index}`}
       >
         <ExpressionField

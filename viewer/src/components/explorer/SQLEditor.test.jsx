@@ -894,5 +894,61 @@ describe('SQLEditor', () => {
       expect(mockEditor.focus).toHaveBeenCalled();
       expect(mockEditor.trigger).toHaveBeenCalledWith('library-drop', 'type', { text: 'region' });
     });
+
+    const whileDragging = (type, isOver = false) =>
+      useDroppable.mockImplementation(opts => ({
+        setNodeRef: () => {},
+        isOver,
+        active: opts.disabled ? null : { data: { current: { type, name: 'x' } } },
+      }));
+
+    afterEach(() => {
+      const actual = jest.requireActual('@dnd-kit/core');
+      useDroppable.mockImplementation(actual.useDroppable);
+    });
+
+    it('is outlined as available for the whole drag of a table or column', () => {
+      whileDragging('sourceTable');
+      render(<SQLEditor sourceName="test_source" dropInsertEnabled />);
+      expect(screen.getByTestId('sql-editor-drop-zone')).toHaveAttribute('data-drop-state', 'available');
+    });
+
+    it('turns solid while the item is over it', () => {
+      whileDragging('column', true);
+      render(<SQLEditor sourceName="test_source" dropInsertEnabled />);
+      expect(screen.getByTestId('sql-editor-drop-zone')).toHaveAttribute('data-drop-state', 'over');
+    });
+
+    it('draws its highlight on a layer above the editor, so the editor cannot hide it', () => {
+      whileDragging('sourceTable');
+      const { unmount } = render(<SQLEditor sourceName="test_source" dropInsertEnabled />);
+      const overlay = screen.getByTestId('sql-editor-drop-overlay');
+      expect(overlay).toHaveAttribute('data-drop-state', 'available');
+      expect(overlay.className).toMatch(/absolute inset-0 z-20/);
+      expect(overlay.className).toMatch(/pointer-events-none/);
+      expect(screen.queryByTestId('sql-editor-drop-overlay-label')).not.toBeInTheDocument();
+      unmount();
+    });
+
+    it('says what the drop will do while the item is over it', () => {
+      whileDragging('column', true);
+      const { unmount } = render(<SQLEditor sourceName="test_source" dropInsertEnabled />);
+      expect(screen.getByTestId('sql-editor-drop-overlay-label')).toHaveTextContent('Insert column at cursor');
+      unmount();
+      whileDragging('sourceTable', true);
+      render(<SQLEditor sourceName="test_source" dropInsertEnabled />);
+      expect(screen.getByTestId('sql-editor-drop-overlay-label')).toHaveTextContent('Open as a new query');
+    });
+
+    it('stays quiet for an item it cannot take, and when drops are off', () => {
+      whileDragging('chart');
+      const { unmount } = render(<SQLEditor sourceName="test_source" dropInsertEnabled />);
+      expect(screen.getByTestId('sql-editor-drop-zone')).not.toHaveAttribute('data-drop-state');
+      expect(screen.queryByTestId('sql-editor-drop-overlay')).not.toBeInTheDocument();
+      unmount();
+      whileDragging('column');
+      render(<SQLEditor sourceName="test_source" />);
+      expect(screen.getByTestId('sql-editor-drop-zone')).not.toHaveAttribute('data-drop-state');
+    });
   });
 });
