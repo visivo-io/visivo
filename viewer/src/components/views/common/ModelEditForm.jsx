@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import useFormBaseline from '../../../hooks/useFormBaseline';
-import Editor from '@monaco-editor/react';
+import SqlMonacoEditor from '../../explorer/SqlMonacoEditor';
+import { resolveModelSourceName } from '../../../utils/resolveModelSourceName';
 import useStore from '../../../stores/store';
 import RefSelector from './RefSelector';
 import { FormInput, FormAlert, FormLayout, FormFooter } from '../../styled/FormComponents';
@@ -31,6 +32,9 @@ const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyC
   const deleteModel = useStore(state => state.deleteModel);
   const checkCommitStatus = useStore(state => state.checkCommitStatus);
   const fetchSources = useStore(state => state.fetchSources);
+  const sources = useStore(state => state.sources);
+  const defaults = useStore(state => state.defaults);
+  const fetchDefaults = useStore(state => state.fetchDefaults);
   const setWorkspaceModelSqlDraft = useStore(state => state.setWorkspaceModelSqlDraft);
   const clearWorkspaceModelSqlDraft = useStore(state => state.clearWorkspaceModelSqlDraft);
 
@@ -55,6 +59,11 @@ const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyC
 
   // Check if source is embedded (object) vs referenced (string)
   const hasEmbeddedSource = model?.config?.source && typeof model.config.source === 'object';
+
+  const completionSourceName = useMemo(
+    () => resolveModelSourceName(hasEmbeddedSource ? null : source, sources, defaults),
+    [hasEmbeddedSource, source, sources, defaults]
+  );
 
   // Initialize form with model data
   // VIS-1133: the saved model, as form state. `expandedDimension` /
@@ -111,6 +120,10 @@ const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyC
   useEffect(() => {
     fetchSources();
   }, [fetchSources]);
+
+  useEffect(() => {
+    if (!defaults && typeof fetchDefaults === 'function') fetchDefaults();
+  }, [defaults, fetchDefaults]);
 
   const handleFormSubmit = e => {
     e.preventDefault();
@@ -224,28 +237,15 @@ const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyC
             SQL Query
           </label>
           <div className="border border-gray-300 rounded-md overflow-hidden">
-            <Editor
+            <SqlMonacoEditor
               height={Math.max(160, (sql.split('\n').length + 1) * 19)}
-              language="sql"
-              theme="vs-dark"
               value={sql}
-              onChange={value => setSql(value || '')}
+              onChange={setSql}
+              sourceName={completionSourceName}
               options={{
-                minimap: { enabled: false },
-                scrollBeyondLastLine: false,
-                fontSize: 13,
-                automaticLayout: true,
-                wordWrap: 'on',
                 padding: { top: 12, bottom: 12, left: 8, right: 8 },
-                lineNumbers: 'on',
-                glyphMargin: false,
                 folding: false,
                 lineDecorationsWidth: 12,
-                lineNumbersMinChars: 3,
-                scrollbar: {
-                  vertical: 'auto',
-                  horizontal: 'auto',
-                },
               }}
             />
           </div>

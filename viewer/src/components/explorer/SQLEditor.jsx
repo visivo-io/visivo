@@ -1,10 +1,8 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import Editor from '@monaco-editor/react';
 import { useDroppable } from '@dnd-kit/core';
 import { PiPlay, PiStop, PiX, PiKeyboard } from 'react-icons/pi';
 import { useModelQueryJob } from '../../hooks/useModelQueryJob';
-import { useSourceSchema } from '../../hooks/useSourceSchema';
-import { createSQLCompletionProvider, disposeCompletionProvider } from '../../utils/sqlAutocomplete';
+import SqlMonacoEditor from './SqlMonacoEditor';
 import { inferColumnTypes } from '../../utils/inferColumnTypes';
 import { computeColumnProfile } from '../../utils/computeColumnProfile';
 import DataTable from '../common/DataTable';
@@ -32,8 +30,6 @@ const SQLEditor = ({
   dropInsertEnabled = false,
 }) => {
   const editorRef = useRef(null);
-  const monacoRef = useRef(null);
-  const completionProviderRef = useRef(null);
   const handleRunRef = useRef(null);
   const handleCancelRef = useRef(null);
   const isRunningRef = useRef(false);
@@ -69,8 +65,7 @@ const SQLEditor = ({
   const { result, error, isRunning, executeQuery, cancel } =
     useModelQueryJob();
 
-  // Schema for autocomplete
-  const { tables, tableColumns, isLoading: isSchemaLoading } = useSourceSchema(sourceName);
+  const [isSchemaLoading, setIsSchemaLoading] = useState(false);
 
   // Reset results page when new results come in
   useEffect(() => {
@@ -203,16 +198,6 @@ const SQLEditor = ({
   const handleEditorDidMount = useCallback(
     (editor, monaco) => {
       editorRef.current = editor;
-      monacoRef.current = monaco;
-
-      // Register completion provider if we have schema data
-      if (tables.length > 0 || Object.keys(tableColumns).length > 0) {
-        const provider = createSQLCompletionProvider({ tables, tableColumns }, monaco);
-        completionProviderRef.current = monaco.languages.registerCompletionItemProvider(
-          'sql',
-          provider
-        );
-      }
 
       // Keyboard shortcuts use refs to avoid stale closures since
       // addCommand callbacks are registered once at mount time
@@ -255,27 +240,8 @@ const SQLEditor = ({
         editor.focus();
       }
     },
-    [tables, tableColumns]
+    []
   );
-
-  // Update completion provider when schema changes
-  useEffect(() => {
-    if (monacoRef.current && (tables.length > 0 || Object.keys(tableColumns).length > 0)) {
-      // Dispose old provider
-      disposeCompletionProvider(completionProviderRef.current);
-
-      // Register new provider
-      const provider = createSQLCompletionProvider({ tables, tableColumns }, monacoRef.current);
-      completionProviderRef.current = monacoRef.current.languages.registerCompletionItemProvider(
-        'sql',
-        provider
-      );
-    }
-
-    return () => {
-      disposeCompletionProvider(completionProviderRef.current);
-    };
-  }, [tables, tableColumns]);
 
   // Transform result for DataTable
   const dataTableColumns = useMemo(
@@ -392,35 +358,13 @@ const SQLEditor = ({
         }`}
         style={{ height }}
       >
-        <Editor
-          height="100%"
-          language="sql"
-          theme="vs-dark"
+        <SqlMonacoEditor
           value={sql}
           onChange={handleEditorChange}
           onMount={handleEditorDidMount}
-          options={{
-            minimap: { enabled: false },
-            scrollBeyondLastLine: false,
-            fontSize: 13,
-            readOnly: readOnly || isRunning,
-            automaticLayout: true,
-            quickSuggestions: true,
-            wordWrap: 'on',
-            padding: { top: 12, bottom: 12 },
-            lineNumbers: 'on',
-            glyphMargin: false,
-            folding: true,
-            lineDecorationsWidth: 8,
-            lineNumbersMinChars: 3,
-            scrollbar: {
-              vertical: 'auto',
-              horizontal: 'auto',
-            },
-            suggestOnTriggerCharacters: true,
-            acceptSuggestionOnEnter: 'on',
-            tabCompletion: 'on',
-          }}
+          sourceName={sourceName}
+          readOnly={readOnly || isRunning}
+          onSchemaLoadingChange={setIsSchemaLoading}
         />
       </div>
 
