@@ -414,6 +414,7 @@ const CenterPanel = ({
                     grid actually materializing the column. */}
                 <div className="flex-1 min-h-0" data-testid="explorer-results-grid">
                   <DataTable
+                    variant="flush"
                     columns={dataTableColumns}
                     rows={paginatedRows}
                     totalRowCount={totalRowCount}

@@ -61,6 +61,7 @@ const seed = ({ metrics = [], dimensions = [], models = [] } = {}) => {
       fetchModels: jest.fn(),
       fetchSources: jest.fn(),
       fetchDefaults: jest.fn(),
+      workspaceLiveValues: {},
     });
   });
 };
@@ -90,6 +91,25 @@ describe('MetricPlayground (VIS-1026)', () => {
     expect(screen.getByTestId('metric-playground-run')).toBeInTheDocument();
     // No auto-preview: the pre-run prompt shows until Run.
     expect(screen.getByTestId('metric-playground-prompt')).toBeInTheDocument();
+  });
+
+  test('runs the unsaved expression and model SQL from the edit panel', async () => {
+    seed(DAILY);
+    act(() => {
+      useStore.setState({
+        workspaceLiveValues: {
+          'metric:avg_value': { expression: 'SUM(value)' },
+          'model:daily': { sql: 'SELECT 2' },
+        },
+      });
+    });
+    mockJob = completedJob([{ category: 'a', value: 10 }]);
+    renderPlayground();
+    expect(screen.getByTestId('metric-playground-expression')).toHaveTextContent('SUM(value)');
+    fireEvent.click(screen.getByTestId('metric-playground-run'));
+    expect(mockJob.executeQuery).toHaveBeenCalledWith('db', 'SELECT 2');
+    await screen.findByTestId('metric-playground-bars');
+    expect(mockRunMetricPreview.mock.calls.at(-1)[0].spec.metricExpr).toBe('SUM(value)');
   });
 
   test('Run executes the parent model, then aggregates + renders bars from the result', async () => {

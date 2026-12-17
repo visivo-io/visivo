@@ -16,8 +16,8 @@ const mockState = {
   deleteModel: jest.fn(),
   checkCommitStatus: jest.fn(),
   fetchSources: jest.fn(),
-  setWorkspaceModelSqlDraft: jest.fn(),
-  clearWorkspaceModelSqlDraft: jest.fn(),
+  setWorkspaceLiveValues: jest.fn(),
+  clearWorkspaceLiveValues: jest.fn(),
   fetchDefaults: jest.fn(),
   sources: [{ name: 'warehouse' }, { name: 'lake' }],
   defaults: { source_name: 'lake' },
@@ -204,19 +204,32 @@ describe('ModelEditForm — edit mode initialization and save', () => {
   });
 });
 
-describe('ModelEditForm — live SQL mirror (VIS-1221)', () => {
-  it('mirrors the edited SQL into the workspace store so the preview Run uses it', () => {
+describe('ModelEditForm — live values', () => {
+  it('publishes the unsaved SQL, source and fields so the canvas runs them', () => {
     render(<ModelEditForm model={editModel()} onSave={jest.fn()} onCancel={jest.fn()} />);
     fireEvent.change(screen.getByLabelText('code'), { target: { value: 'SELECT 42 AS len' } });
-    expect(mockState.setWorkspaceModelSqlDraft).toHaveBeenCalledWith('orders', 'SELECT 42 AS len');
+    expect(mockState.setWorkspaceLiveValues).toHaveBeenLastCalledWith(
+      'model',
+      'orders',
+      expect.objectContaining({
+        sql: 'SELECT 42 AS len',
+        dimensions: [{ name: 'region', expression: 'region' }],
+        metrics: [{ name: 'revenue', expression: 'sum(amount)' }],
+      })
+    );
   });
 
-  it('clears the mirrored SQL draft when the editor unmounts', () => {
+  it('clears its live values when the editor unmounts', () => {
     const { unmount } = render(
       <ModelEditForm model={editModel()} onSave={jest.fn()} onCancel={jest.fn()} />
     );
     unmount();
-    expect(mockState.clearWorkspaceModelSqlDraft).toHaveBeenCalled();
+    expect(mockState.clearWorkspaceLiveValues).toHaveBeenCalledWith('model', 'orders');
+  });
+
+  it('publishes nothing in create mode', () => {
+    render(<ModelEditForm model={null} onSave={jest.fn()} onCancel={jest.fn()} />);
+    expect(mockState.setWorkspaceLiveValues).not.toHaveBeenCalled();
   });
 });
 
@@ -339,7 +352,6 @@ describe('ModelEditForm — fields', () => {
 
     expect(card(2)).toHaveTextContent('Field 3');
     expect(inCard(2, 'computed-col-name')).toHaveValue('');
-    expect(inCard(2, 'computed-col-name')).toHaveFocus();
   });
 
   it('an aggregate expression is classified and saved as a metric', async () => {
@@ -675,5 +687,35 @@ describe('SQL completion source', () => {
     render(<ModelEditForm model={null} onSave={jest.fn()} onCancel={jest.fn()} />);
 
     expect(lastSchemaSource()).toBe('lake');
+  });
+});
+
+describe("the preview table's add-field button", () => {
+  afterEach(() => {
+    delete mockState.workspaceModelFieldRequests;
+    delete mockState.takeWorkspaceModelFieldRequests;
+  });
+
+  it('opens a new, empty field in this form', () => {
+    mockState.workspaceModelFieldRequests = { orders: 1 };
+    mockState.takeWorkspaceModelFieldRequests = jest.fn().mockReturnValueOnce(1).mockReturnValue(0);
+
+    render(<ModelEditForm model={editModel()} onSave={jest.fn()} onCancel={jest.fn()} />);
+
+    expect(mockState.takeWorkspaceModelFieldRequests).toHaveBeenCalledWith('orders');
+    expect(within(screen.getByTestId('field-card-2')).getByTestId('computed-col-name')).toHaveValue(
+      ''
+    );
+    expect(within(screen.getByTestId('field-card-2')).getByTestId('computed-col-name')).toHaveFocus();
+  });
+
+  it('ignores a request for another model', () => {
+    mockState.workspaceModelFieldRequests = { other: 1 };
+    mockState.takeWorkspaceModelFieldRequests = jest.fn(() => 1);
+
+    render(<ModelEditForm model={editModel()} onSave={jest.fn()} onCancel={jest.fn()} />);
+
+    expect(mockState.takeWorkspaceModelFieldRequests).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('field-card-2')).not.toBeInTheDocument();
   });
 });

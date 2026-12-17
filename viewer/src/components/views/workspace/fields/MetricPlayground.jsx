@@ -72,14 +72,19 @@ const MetricPlayground = ({ activeObject, record: providedRecord }) => {
     [metrics, name]
   );
 
+  const liveField = useStore(s => (name ? s.workspaceLiveValues?.[`metric:${name}`] : null));
   const expression = useMemo(() => {
+    if (liveField?.expression) return liveField.expression;
     const cfg = fieldRecord?.config || providedRecord || null;
     return cfg?.expression || null;
-  }, [fieldRecord, providedRecord]);
+  }, [liveField, fieldRecord, providedRecord]);
 
   const { parentModelName, modelConfig, sourceName, status: parentStatus } =
     useFieldParentModel(fieldRecord);
-  const modelSql = modelConfig?.sql || null;
+  const liveModel = useStore(s =>
+    parentModelName ? s.workspaceLiveValues?.[`model:${parentModelName}`] : null
+  );
+  const modelSql = liveModel?.sql || modelConfig?.sql || null;
 
   // Sibling dimensions of the same parent model are the split candidates. A
   // dimension's model binding may be a raw `${ref(model)}` string — unwrap it

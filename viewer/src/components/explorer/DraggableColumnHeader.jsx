@@ -26,17 +26,24 @@ const computedHeaderStyle = column => {
   };
 };
 
-const DraggableColumnHeader = ({ column, sorting, onSortChange, onInfoClick }) => {
+const DraggableColumnHeader = ({
+  column,
+  sorting,
+  onSortChange,
+  onInfoClick,
+  sourceType = 'data-table',
+  testIdPrefix = 'draggable-col',
+}) => {
   const { className: computedClassName, style: computedStyle } = computedHeaderStyle(column);
 
   return (
     <DraggableTh
       as="div"
       name={column.name}
-      sourceType="data-table"
+      sourceType={sourceType}
       className={computedClassName}
       style={computedStyle}
-      dataTestId={`draggable-col-${column.name}`}
+      dataTestId={`${testIdPrefix}-${column.name}`}
       title={column.computedError || undefined}
     >
       <DataTableHeader

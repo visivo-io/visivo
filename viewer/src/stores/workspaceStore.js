@@ -188,15 +188,13 @@ const createWorkspaceSlice = (set, get) => ({
   workspacePivotDraft: null,
 
   // Live model SQL draft (VIS-1221) -----------------------------------------
-  // The unsaved SQL currently in the rail's ModelEditForm, mirrored here so the
-  // center-canvas ModelPreview's Run executes what's ON SCREEN rather than the
-  // last-saved `config.sql`. Scoped by model name so it can't leak onto a
-  // different model's preview; `{ name, sql } | null`. Deliberately NOT the
-  // shared `models` collection (updateRecordConfigOptimistic) — this is a
-  // manual-save form, so writing edits there would let a close-without-save
-  // reseed its own baseline from the discarded text. The editor clears this on
-  // unmount, so a non-editing preview falls back to the saved SQL.
-  workspaceModelSqlDraft: null,
+  // The rail form's unsaved values, keyed `<type>:<name>`, so the canvas runs and
+  // profiles what is on screen. Kept out of the shared collections: writing edits
+  // there would let a close-without-save reseed the form from discarded values.
+  workspaceLiveValues: {},
+  // "Add field" clicks on a model's preview, per model name, waiting for the rail's
+  // ModelEditForm to add that many blank fields.
+  workspaceModelFieldRequests: {},
 
   // Outline tree (right-rail Outline tab, VIS-793 / Track F F-3) ------------
   // Selected node key — `'dashboard'` | `'row.N'` | `'row.N.item.M'`. Defaults
@@ -859,20 +857,41 @@ const createWorkspaceSlice = (set, get) => ({
     set({ workspaceOutlineSelectedKey: key });
   },
 
-  // VIS-1221 — mirror the rail editor's live SQL so the preview Run uses it.
-  setWorkspaceModelSqlDraft: (name, sql) => {
-    if (!name) return;
-    set({ workspaceModelSqlDraft: { name, sql: sql ?? '' } });
+  setWorkspaceLiveValues: (type, name, values) => {
+    if (!type || !name) return;
+    set(state => ({
+      workspaceLiveValues: { ...state.workspaceLiveValues, [`${type}:${name}`]: values },
+    }));
   },
 
-  // Drop the live SQL draft (editor unmount). Name-guarded so a stale unmount
-  // can't wipe a draft that already belongs to a newly-opened model.
-  clearWorkspaceModelSqlDraft: (name) => {
-    set(state =>
-      !name || state.workspaceModelSqlDraft?.name === name
-        ? { workspaceModelSqlDraft: null }
-        : state
-    );
+  clearWorkspaceLiveValues: (type, name) => {
+    const key = `${type}:${name}`;
+    set(state => {
+      if (!(key in state.workspaceLiveValues)) return state;
+      const { [key]: _dropped, ...rest } = state.workspaceLiveValues;
+      return { workspaceLiveValues: rest };
+    });
+  },
+
+  requestWorkspaceModelField: (model) => {
+    if (!model) return;
+    set(state => ({
+      workspaceModelFieldRequests: {
+        ...state.workspaceModelFieldRequests,
+        [model]: (state.workspaceModelFieldRequests[model] || 0) + 1,
+      },
+    }));
+  },
+
+  takeWorkspaceModelFieldRequests: (model) => {
+    const count = get().workspaceModelFieldRequests[model] || 0;
+    if (count) {
+      set(state => {
+        const { [model]: _taken, ...rest } = state.workspaceModelFieldRequests;
+        return { workspaceModelFieldRequests: rest };
+      });
+    }
+    return count;
   },
 
   /**

@@ -1,68 +1,36 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import CircularProgress from '@mui/material/CircularProgress';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
-import { PiPencilSimple } from 'react-icons/pi';
+import { PiPencilSimple, PiPlus } from 'react-icons/pi';
 import useStore from '../../../stores/store';
 import { useModelQueryJob } from '../../../hooks/useModelQueryJob';
 import { resolveModelSourceName } from '../../../utils/resolveModelSourceName';
 import FieldPill from '../common/FieldPill';
-import DraggableTh from '../common/DraggableTh';
+import DataTable from '../../common/DataTable';
+import DraggableColumnHeader from '../../explorer/DraggableColumnHeader';
+import useFieldColumns from '../../../hooks/useFieldColumns';
+import ColumnProfilePanel from '../../explorer/ColumnProfilePanel';
+import { inferColumnTypes } from '../../../utils/inferColumnTypes';
+import { computeColumnProfile } from '../../../utils/computeColumnProfile';
+import { getSourceDialect } from '../../../stores/explorerStore';
 
-/**
- * SemanticFieldsStrip — the model's dimension + metric pills (VIS-1009 secondary).
- *
- * A compact strip of the model's semantic-layer fields, rendered with the shared
- * `FieldPill` (colored + iconed via objectTypeConfigs — dimension=teal,
- * metric=cyan). Renders nothing when the model owns no fields, so it never adds
- * chrome to a plain SQL model.
- */
+const ModelPreviewColumnHeader = props => (
+  <DraggableColumnHeader {...props} sourceType="model-preview" testIdPrefix="model-preview-col" />
+);
 
-const SemanticFieldsStrip = ({ modelName }) => {
-  const dimensions = useStore(s => s.dimensions);
-  const metrics = useStore(s => s.metrics);
-  const fetchDimensions = useStore(s => s.fetchDimensions);
-  const fetchMetrics = useStore(s => s.fetchMetrics);
+const isNamed = field => Boolean(field?.name?.trim());
 
-  // Fetch AT MOST ONCE per mount (ref-guarded, NOT length-guarded): every
-  // fetch action writes a FRESH array even when the backend returns nothing,
-  // so an empty-collection guard keyed on array identity refires forever
-  // (fetch → new [] → effect → fetch …).
-  const didFetchRef = useRef(false);
-  useEffect(() => {
-    if (didFetchRef.current) return;
-    didFetchRef.current = true;
-    if ((!dimensions || dimensions.length === 0) && typeof fetchDimensions === 'function') {
-      fetchDimensions();
-    }
-    if ((!metrics || metrics.length === 0) && typeof fetchMetrics === 'function') fetchMetrics();
-  }, [dimensions, fetchDimensions, metrics, fetchMetrics]);
-
-  const ownedDimensions = useMemo(
-    () =>
-      Array.isArray(dimensions)
-        ? dimensions.filter(d => (d.parentModel || d.config?.model) === modelName)
-        : [],
-    [dimensions, modelName]
-  );
-  const ownedMetrics = useMemo(
-    () =>
-      Array.isArray(metrics)
-        ? metrics.filter(m => (m.parentModel || m.config?.model) === modelName)
-        : [],
-    [metrics, modelName]
-  );
-
-  if (ownedDimensions.length === 0 && ownedMetrics.length === 0) return null;
-
+const ModelFieldsToolbar = ({ dimensions, metrics, summary, onAddField }) => {
   return (
     <div
       data-testid="model-semantic-fields"
-      className="flex flex-wrap items-center gap-1.5 border-b border-gray-200 px-4 py-2"
+      className="flex flex-wrap items-center gap-1.5 border-b border-gray-200 bg-secondary-50 px-4 py-2"
     >
+      {summary}
       <span className="mr-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
-        Fields
+        Metrics / Dimensions
       </span>
-      {ownedDimensions.map(d => (
+      {dimensions.map(d => (
         <FieldPill
           key={`dim-${d.name}`}
           type="dimension"
@@ -70,7 +38,7 @@ const SemanticFieldsStrip = ({ modelName }) => {
           data-testid={`model-field-pill-dimension-${d.name}`}
         />
       ))}
-      {ownedMetrics.map(m => (
+      {metrics.map(m => (
         <FieldPill
           key={`met-${m.name}`}
           type="metric"
@@ -78,6 +46,20 @@ const SemanticFieldsStrip = ({ modelName }) => {
           data-testid={`model-field-pill-metric-${m.name}`}
         />
       ))}
+      {dimensions.length === 0 && metrics.length === 0 && (
+        <span className="text-[11px] text-gray-400">None yet</span>
+      )}
+      <div className="ml-auto">
+        <button
+          type="button"
+          onClick={onAddField}
+          className="p-1 rounded hover:bg-secondary-200 text-secondary-400 hover:text-secondary-600 transition-colors"
+          title="Add field"
+          data-testid="model-preview-add-field"
+        >
+          <PiPlus size={14} />
+        </button>
+      </div>
     </div>
   );
 };
@@ -109,9 +91,6 @@ const ModelPreview = ({ activeObject, record: providedRecord }) => {
   const fetchSources = useStore(s => s.fetchSources);
   const defaults = useStore(s => s.defaults);
   const fetchDefaults = useStore(s => s.fetchDefaults);
-  // The live SQL from the rail editor, if this model is the one being edited
-  // (VIS-1221) — so Run executes what's on screen, not the last-saved config.
-  const modelSqlDraft = useStore(s => s.workspaceModelSqlDraft);
 
   const { status, progress, progressMessage, result, error, isRunning, executeQuery } =
     useModelQueryJob();
@@ -147,19 +126,44 @@ const ModelPreview = ({ activeObject, record: providedRecord }) => {
     () => providedRecord || (record ? record.config || record : null),
     [providedRecord, record]
   );
-  // Prefer the rail editor's live SQL when it's editing THIS model, so a single
-  // Run executes the on-screen query with no save-then-run round trip (VIS-1221).
   const modelName = config?.name || name;
-  const draftSql =
-    modelSqlDraft && modelSqlDraft.name === modelName ? modelSqlDraft.sql : null;
-  const sql = draftSql != null ? draftSql : config?.sql || '';
+  // The rail form's unsaved values win, so Run executes what is on screen.
+  const live = useStore(s => (modelName ? s.workspaceLiveValues?.[`model:${modelName}`] : null));
+  const sql = live ? live.sql || '' : config?.sql || '';
+  const sourceRef =
+    live && typeof config?.source !== 'object' ? live.source : config?.source;
+  const dimensions = useMemo(
+    () => (live ? live.dimensions : config?.dimensions) || [],
+    [live, config]
+  );
+  const metrics = useMemo(() => (live ? live.metrics : config?.metrics) || [], [live, config]);
 
   const sourceName = useMemo(
-    () => resolveModelSourceName(config?.source, sources, defaults),
-    [config, sources, defaults]
+    () => resolveModelSourceName(sourceRef, sources, defaults),
+    [sourceRef, sources, defaults]
   );
 
   const [hasRun, setHasRun] = useState(false);
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(1000);
+  const [profileColumn, setProfileColumn] = useState(null);
+  const requestWorkspaceModelField = useStore(s => s.requestWorkspaceModelField);
+
+  const sourceDialect = useMemo(
+    () =>
+      getSourceDialect(
+        sourceName,
+        (Array.isArray(sources) ? sources : []).map(s => ({
+          name: s.name,
+          type: s.config?.type || s.type,
+        }))
+      ),
+    [sourceName, sources]
+  );
+  const handleAddField = useCallback(
+    () => requestWorkspaceModelField?.(modelName),
+    [requestWorkspaceModelField, modelName]
+  );
 
   const handleRun = () => {
     if (!sourceName || !sql) return;
@@ -167,12 +171,58 @@ const ModelPreview = ({ activeObject, record: providedRecord }) => {
     executeQuery(sourceName, sql).catch(() => {});
   };
 
-  const rows = useMemo(() => result?.rows || result?.data || [], [result]);
+  const fieldColumns = useMemo(
+    () =>
+      [
+        ...dimensions.map(f => ({ ...f, type: 'dimension' })),
+        ...metrics.map(f => ({ ...f, type: 'metric' })),
+      ]
+        .filter(f => f.name?.trim() && f.expression?.trim())
+        .map(f => ({
+          name: f.name.trim(),
+          expression: f.expression.trim(),
+          type: f.type,
+          sourceDialect: sourceDialect && sourceDialect !== 'duckdb' ? sourceDialect : undefined,
+        })),
+    [dimensions, metrics, sourceDialect]
+  );
+  const { result: enrichedResult, failedColumns } = useFieldColumns(result, fieldColumns);
+  const displayResult = enrichedResult || result;
+
+  const rows = useMemo(
+    () => displayResult?.rows || displayResult?.data || [],
+    [displayResult]
+  );
   const columns = useMemo(() => {
-    if (result?.columns) return result.columns;
+    if (displayResult?.columns) return displayResult.columns;
     if (Array.isArray(rows) && rows.length > 0) return Object.keys(rows[0]);
     return [];
-  }, [result, rows]);
+  }, [displayResult, rows]);
+  const tableColumns = useMemo(() => {
+    const typeByName = Object.fromEntries(fieldColumns.map(f => [f.name, f.type]));
+    return inferColumnTypes(columns, rows).map(col => ({
+      ...col,
+      isComputed: col.name in typeByName,
+      computedType: typeByName[col.name] || null,
+      computedError: failedColumns?.[col.name] || null,
+    }));
+  }, [columns, rows, fieldColumns, failedColumns]);
+  const totalRowCount = result?.row_count || rows.length;
+  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+  const pageRows = useMemo(
+    () => rows.slice(page * pageSize, (page + 1) * pageSize),
+    [rows, page, pageSize]
+  );
+  const selectedProfile = useMemo(() => {
+    if (!profileColumn || !rows.length) return null;
+    const colDef = tableColumns.find(c => c.name === profileColumn);
+    return colDef ? computeColumnProfile(profileColumn, colDef, rows) : null;
+  }, [profileColumn, rows, tableColumns]);
+
+  useEffect(() => {
+    setPage(0);
+    setProfileColumn(null);
+  }, [result]);
 
   if (!config) {
     return (
@@ -215,7 +265,20 @@ const ModelPreview = ({ activeObject, record: providedRecord }) => {
         </button>
       </div>
 
-      <SemanticFieldsStrip modelName={config.name || name} />
+      <ModelFieldsToolbar
+        dimensions={dimensions.filter(isNamed)}
+        metrics={metrics.filter(isNamed)}
+        onAddField={handleAddField}
+        summary={
+          status === 'completed' && !error && hasRun ? (
+            <span className="mr-3 text-[11px] text-gray-500" data-testid="model-preview-summary">
+              {totalRowCount.toLocaleString()} row{totalRowCount !== 1 ? 's' : ''}
+              {result?.truncated ? ' (truncated)' : ''}
+              {result?.execution_time_ms ? ` · ${result.execution_time_ms}ms` : ''}
+            </span>
+          ) : null
+        }
+      />
 
       {/* shell-ia #9: this pane used to duplicate the SQL right rail's
           `ModelEditForm` already edits, in a second, read-only Monaco
@@ -230,13 +293,13 @@ const ModelPreview = ({ activeObject, record: providedRecord }) => {
         Edit this model's SQL in the right rail — this pane runs it and shows results.
       </div>
 
-      <div data-testid="model-preview-results" className="flex-1 min-h-0 overflow-auto p-3">
+      <div data-testid="model-preview-results" className="flex flex-1 min-h-0 overflow-hidden">
         {!hasRun ? (
-          <div className="flex h-full items-center justify-center text-center">
+          <div className="flex h-full flex-1 items-center justify-center text-center">
             <span className="text-sm text-gray-500">Run the query to preview results.</span>
           </div>
         ) : isRunning ? (
-          <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
+          <div className="flex h-full flex-1 flex-col items-center justify-center gap-3 text-center">
             <CircularProgress size={32} />
             <span className="text-sm text-gray-600">{progressMessage || 'Running query…'}</span>
             <div className="h-1.5 w-48 overflow-hidden rounded-full bg-gray-200">
@@ -249,42 +312,38 @@ const ModelPreview = ({ activeObject, record: providedRecord }) => {
         ) : error ? (
           <div
             data-testid="model-preview-error"
-            className="rounded bg-highlight-50 p-3 font-mono text-sm text-highlight-700"
+            className="m-3 h-fit flex-1 overflow-auto rounded bg-highlight-50 p-3 font-mono text-sm text-highlight-700"
           >
             {typeof error === 'string' ? error : error?.message || String(error)}
           </div>
         ) : status === 'completed' && columns.length > 0 ? (
-          <table className="min-w-full border-collapse text-left text-[12px]">
-            <thead>
-              <tr className="border-b border-gray-200 bg-gray-50">
-                {columns.map(col => (
-                  <DraggableTh
-                    key={col}
-                    as="th"
-                    name={col}
-                    sourceType="model-preview"
-                    className="px-3 py-1.5 font-semibold text-gray-700"
-                    dataTestId={`model-preview-col-${col}`}
-                  >
-                    {col}
-                  </DraggableTh>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.slice(0, 200).map((row, ri) => (
-                <tr key={ri} className="border-b border-gray-100">
-                  {columns.map(col => (
-                    <td key={col} className="px-3 py-1 font-mono text-gray-800">
-                      {row[col] === null || row[col] === undefined ? '' : String(row[col])}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <>
+            <div className="flex-1 min-w-0">
+              <DataTable
+                variant="flush"
+                columns={tableColumns}
+                rows={pageRows}
+                totalRowCount={totalRowCount}
+                page={page}
+                pageSize={pageSize}
+                pageCount={pageCount}
+                onPageChange={setPage}
+                onPageSizeChange={setPageSize}
+                onColumnProfileRequest={setProfileColumn}
+                height="100%"
+                HeaderComponent={ModelPreviewColumnHeader}
+              />
+            </div>
+            <ColumnProfilePanel
+              column={profileColumn}
+              profile={selectedProfile}
+              rowCount={totalRowCount}
+              onClose={() => setProfileColumn(null)}
+              isOpen={!!profileColumn && !!selectedProfile}
+            />
+          </>
         ) : (
-          <div className="flex h-full items-center justify-center text-center">
+          <div className="flex h-full flex-1 items-center justify-center text-center">
             <span className="text-sm text-gray-500">Query returned no rows.</span>
           </div>
         )}

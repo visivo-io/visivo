@@ -71,6 +71,7 @@ const seed = ({ dimensions = [], models = [] } = {}) => {
       fetchModels: jest.fn(),
       fetchSources: jest.fn(),
       fetchDefaults: jest.fn(),
+      workspaceLiveValues: {},
     });
   });
 };
@@ -120,6 +121,27 @@ describe('DimensionInspector (VIS-1009)', () => {
     renderInspector();
     fireEvent.click(screen.getByTestId('dimension-inspector-run'));
     expect(mockExecuteQuery).toHaveBeenCalledWith('src', 'SELECT * FROM t');
+  });
+
+  test('profiles the unsaved expression and model SQL from the edit panel', () => {
+    seed({
+      dimensions: [
+        { name: 'x_rounded', parentModel: 'local_test', config: { expression: 'ROUND(x, 2)' } },
+      ],
+      models: [{ name: 'local_test', config: { sql: 'SELECT * FROM t' } }],
+    });
+    act(() => {
+      useStore.setState({
+        workspaceLiveValues: {
+          'dimension:x_rounded': { expression: 'ROUND(x, 0)' },
+          'model:local_test': { sql: 'SELECT * FROM t2' },
+        },
+      });
+    });
+    renderInspector();
+    expect(screen.getByTestId('dimension-inspector-expression')).toHaveTextContent('ROUND(x, 0)');
+    fireEvent.click(screen.getByTestId('dimension-inspector-run'));
+    expect(mockExecuteQuery).toHaveBeenCalledWith('src', 'SELECT * FROM t2');
   });
 
   test('on a completed run it profiles the derived column and mounts the profile panel', async () => {
