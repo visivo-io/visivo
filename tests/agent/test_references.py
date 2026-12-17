@@ -49,6 +49,19 @@ class TestCheck:
         assert checked == "Look at Nope."
         assert refs == []
 
+    def test_an_image_of_an_object_becomes_a_link_to_it(self):
+        checked, refs = references.check(
+            "Here it is:\n\n![Sales](visivo:dashboard/Sales%20Overview)", exists
+        )
+
+        assert checked == "Here it is:\n\n[Sales](visivo:dashboard/Sales%20Overview)"
+        assert refs == [{"type": "dashboard", "name": "Sales Overview", "block": True}]
+
+    def test_an_image_of_an_unknown_object_leaves_no_stray_mark(self):
+        checked, _ = references.check("![Gig Tracker](visivo:dashboard/gig_tracker)", exists)
+
+        assert checked == "Gig Tracker"
+
     def test_an_unknown_type_becomes_its_label(self):
         checked, _ = references.check("[X](visivo:widget/revenue_by_month_chart)", exists)
 

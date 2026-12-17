@@ -138,31 +138,40 @@ def timeline(messages, actions, carried=()):
     ``carried`` is the history this turn started with, excluded by identity
     because ``capture_run_messages`` captures the whole conversation. Actions
     are matched to tool calls by position, so several calls issued in one
-    response are labelled in written rather than executed order.
+    response are labelled in written rather than executed order. A build is
+    not a tool call: it runs when a reply would end the turn, so it goes right
+    after that reply.
     """
     from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 
-    builds = [action for action in actions if action.get("tool") == BUILD_TOOL]
-    actions = [action for action in actions if action.get("tool") != BUILD_TOOL]
+    pending = list(actions)
     items = []
-    taken = 0
     before = {id(message) for message in carried}
     for message in [m for m in messages if id(m) not in before]:
         if not isinstance(message, ModelResponse):
             continue
+        called = any(isinstance(part, ToolCallPart) for part in message.parts)
         for part in message.parts:
             if isinstance(part, TextPart) and (part.content or "").strip():
                 items.append({"kind": "text", "text": part.content.strip()})
-            elif isinstance(part, ToolCallPart) and taken < len(actions):
-                items.append({"kind": "action", "action": actions[taken]})
-                taken += 1
+            elif isinstance(part, ToolCallPart):
+                while pending and pending[0].get("tool") == BUILD_TOOL:
+                    items.append(_item(pending.pop(0)))
+                if pending:
+                    items.append(_item(pending.pop(0)))
+        if not called and pending and pending[0].get("tool") == BUILD_TOOL:
+            items.append(_item(pending.pop(0)))
     # A call is recorded before its handler runs, so the log can lead the messages.
-    for action in actions[taken:]:
-        items.append({"kind": "action", "action": action})
-    for build in builds:
-        run = build.get("object") or {}
-        items.append({"kind": "run", "run": {"id": run.get("name"), "state": run.get("state")}})
+    items.extend(_item(action) for action in pending)
     return items
+
+
+def _item(action):
+    """A build shows as the run it started, where it was called; any other call as itself."""
+    if action.get("tool") != BUILD_TOOL:
+        return {"kind": "action", "action": action}
+    run = action.get("object") or {}
+    return {"kind": "run", "run": {"id": run.get("name"), "state": run.get("state")}}
 
 
 async def _report_until_done(task, captured, report, carried):
@@ -212,6 +221,13 @@ async def run_turn(
     resumption that reset it would turn a cap of 40 into a cap of 160 at
     exactly the moment things are going wrong.
     """
+    from visivo.agent import attachments, web
+
+    with web.permitted_from(prompt, history), attachments.attached_in(prompt, history):
+        return await _run_turn(agent, prompt, history, max_requests, max_tool_calls, sleep, report)
+
+
+async def _run_turn(agent, prompt, history, max_requests, max_tool_calls, sleep, report):
     sleep = sleep or asyncio.sleep
     messages = list(history or [])
     # What the conversation already cost before this turn, so the budget below

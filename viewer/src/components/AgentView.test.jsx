@@ -326,17 +326,42 @@ describe('which conversation is open', () => {
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/agent/busy'));
   });
 
-  test('the bare URL does not continue the newest finished conversation', async () => {
+  test('the bare URL opens the newest conversation', async () => {
     listAgentSessionsPage.mockResolvedValue({
-      sessions: [{ id: 'newer', state: 'succeeded' }],
+      sessions: [
+        { id: 'newer', state: 'succeeded' },
+        { id: 'older', state: 'succeeded' },
+      ],
       nextCursor: null,
     });
+    fetchAgentSession.mockResolvedValue({ id: 'newer', state: 'succeeded', transcript: [] });
 
+    renderView('/agent');
+
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/agent/newer'));
+    await ready();
+    expect(useStore.getState().agentSession.id).toBe('newer');
+  });
+
+  test('with no conversations the bare URL opens an empty one', async () => {
     renderView('/agent');
 
     await ready();
     expect(screen.getByTestId('where')).toHaveTextContent(/^\/agent$/);
     expect(useStore.getState().agentSession).toBeNull();
+  });
+
+  test('the onboarding first session opens an empty one', async () => {
+    window.localStorage.clear();
+    listAgentSessionsPage.mockResolvedValue({
+      sessions: [{ id: 'newer', state: 'succeeded' }],
+      nextCursor: null,
+    });
+
+    renderView('/agent?first_session=sales');
+
+    await ready();
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/agent$/);
     expect(fetchAgentSession).not.toHaveBeenCalled();
   });
 
@@ -380,11 +405,15 @@ describe('the Conversations page', () => {
   });
 
   test('clicking a row opens that conversation', async () => {
-    fetchAgentSession.mockResolvedValue({ ...listed[1], transcript: [] });
+    fetchAgentSession.mockImplementation(async id => ({
+      ...listed.find(row => row.id === id),
+      transcript: [],
+    }));
     renderView('/agent');
     await settled();
+    const nav = await screen.findByRole('navigation', { name: 'Conversations' });
 
-    await userEvent.click(await screen.findByText('Costs model'));
+    await userEvent.click(await within(nav).findByText('Costs model'));
 
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/agent/s2'));
   });

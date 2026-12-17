@@ -30,6 +30,8 @@ import uuid
 from datetime import datetime
 from enum import Enum
 
+from visivo.agent.attachments import without_attached_bytes
+
 INTERRUPTED = "visivo serve stopped while this turn was running. Send it again to carry on."
 DEFAULT_PAGE = 20
 MAX_PAGE = 100
@@ -145,7 +147,7 @@ class Session:
     def history(self, value):
         self._history = value
 
-    def say(self, role, text, actions=None, pending=False, items=None):
+    def say(self, role, text, actions=None, pending=False, items=None, attachments=None):
         """Add to what a person reads.
 
         An agent turn carries the tool calls it made, so the answer can be read
@@ -165,6 +167,8 @@ class Session:
             "items": list(items or []),
             "refs": [],
         }
+        if attachments:
+            entry["attachments"] = list(attachments)
         self.transcript.append(entry)
         return entry
 
@@ -385,9 +389,9 @@ class SessionManager:
     def instance(cls):
         return cls()
 
-    def create(self, prompt, started_on=None):
+    def create(self, prompt, started_on=None, attachments=None):
         session = Session(str(uuid.uuid4()), prompt, started_on=started_on)
-        session.say("user", prompt)
+        session.say("user", prompt, attachments=attachments)
         with self._lock:
             self._sessions[session.id] = session
             self._save(session)
@@ -452,7 +456,7 @@ class SessionManager:
                 self._store.remove(session_id)
         return True
 
-    def add_turn(self, session_id, prompt):
+    def add_turn(self, session_id, prompt, attachments=None):
         """Continue an existing conversation. Returns the session, or None if
         it has been evicted — a caller must not silently start a new one under
         an id the user thinks they are still talking to."""
@@ -465,7 +469,7 @@ class SessionManager:
             session.error = None
             session.state = SessionState.QUEUED
             session.updated_at = datetime.now()
-            session.say("user", prompt)
+            session.say("user", prompt, attachments=attachments)
             self._save(session)
             return session
 
@@ -474,7 +478,7 @@ class SessionManager:
             session = self._sessions.get(session_id)
             if session is None:
                 return
-            session.history = history
+            session.history = without_attached_bytes(history)
             if session.settle(answer, actions=actions, items=items, refs=refs) is None and answer:
                 entry = session.say("agent", answer, actions=actions, items=items)
                 entry["refs"] = list(refs or [])

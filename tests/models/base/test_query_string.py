@@ -149,6 +149,22 @@ def test_misplaced_field_accessor_is_rejected_with_corrected_syntax(value, corre
 
 
 @pytest.mark.parametrize(
+    "value, corrected",
+    [
+        ("?{ ${ref(gigs_model.date_found)} }", "${ref(gigs_model).date_found}"),
+        ("?{ COUNT(${ref(gigs_model.date_found)}) }[0]", "${ref(gigs_model).date_found}"),
+        ("?{DATE_TRUNC('DAY', ${ ref( trips.pickup.day ) })}", "${ref(trips).pickup.day}"),
+    ],
+)
+def test_field_inside_the_ref_parentheses_is_rejected_with_corrected_syntax(value, corrected):
+    with pytest.raises(ValidationError) as excinfo:
+        _Holder(value=value)
+    message = str(excinfo.value)
+    assert "not inside them" in message
+    assert corrected in message
+
+
+@pytest.mark.parametrize(
     "value",
     [
         "?{${ref(model).lat}}",

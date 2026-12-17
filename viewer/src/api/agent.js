@@ -31,6 +31,19 @@ export const listAgentSessions = async ({ projectId } = {}) => {
   throw new Error('Failed to list agent sessions');
 };
 
+/** Upload one file for the next message. Resolves to `{id, name, content_type, size}`. */
+export const uploadAgentAttachment = async ({ projectId, file }) => {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  const response = await apiFetch(getUrl('agentAttachments', { projectId }), {
+    method: 'POST',
+    body: form,
+  });
+  const body = await response.json().catch(() => ({}));
+  if (response.status === 201) return body;
+  throw new Error(body.error || `Could not attach ${file.name}`);
+};
+
 /**
  * Start a run of the built-in loop. Returns the session immediately — the loop
  * runs in the background, because a model call takes as long as it takes and a
@@ -47,6 +60,7 @@ export const startAgentSession = async ({
   model,
   sessionId,
   startedOn,
+  attachments,
 } = {}) => {
   const response = await apiFetch(getUrl('agentSessions', { projectId }), {
     method: 'POST',
@@ -57,6 +71,7 @@ export const startAgentSession = async ({
       // Continues the conversation. Absent starts a new one.
       ...(sessionId ? { session_id: sessionId } : {}),
       ...(!sessionId && startedOn ? { started_on: startedOn } : {}),
+      ...(attachments?.length ? { attachments } : {}),
     }),
   });
   const body = await response.json().catch(() => ({}));

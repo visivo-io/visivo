@@ -14,7 +14,7 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from visivo.agent.actions import log
 from visivo.agent.loop import INSTRUCTIONS, build_agent, usage_limits
-from visivo.agent.tools import TOOLS
+from visivo.agent.tools import BUILT_IN_TOOLS, TOOLS
 
 
 @pytest.fixture(autouse=True)
@@ -63,7 +63,7 @@ class TestTheRegistryReachesTheModel:
 
         build_agent(integration_app, FunctionModel(capture)).run_sync("hello")
 
-        assert offered["names"] == set(TOOLS)
+        assert offered["names"] == set(TOOLS) | set(BUILT_IN_TOOLS)
 
     def test_the_instructions_travel_with_it(self, integration_app):
         """Provenance marking is the VIS-1340 mitigation, and it only exists
@@ -631,10 +631,65 @@ class TestItBuildsBeforeItReplies:
         retries = _retry_prompts(result.all_messages())
         assert len(retries) == 1
         assert "no column 'total'" in retries[0]
+        assert "Do not repeat the earlier reply" in retries[0]
         assert result.output == "Done."
         assert len(check.calls) == 2
 
+    def test_each_build_shows_right_after_the_reply_it_checked(self, integration_app):
+        from visivo.agent.actions import log
+        from visivo.agent.resilience import timeline
+
+        failed = {"settled": True, "ok": False, "state": "failed", "run_id": "r1", "logs": "x"}
+        passed = {"settled": True, "ok": True, "state": "succeeded", "run_id": "r2"}
+        model = _model(
+            _calls("write_markdown", _MARKDOWN),
+            lambda messages, info: ModelResponse(parts=[TextPart("Built it.")]),
+            _calls("write_markdown", _MARKDOWN),
+        )
+        agent = build_agent(integration_app, model, build_check=_builds(failed, passed))
+        mark = log().marker()
+
+        result = agent.run_sync("add notes")
+
+        items = timeline(result.all_messages(), log().since(mark))
+        assert [item["text"] if item["kind"] == "text" else item["kind"] for item in items] == [
+            "action",
+            "Built it.",
+            "run",
+            "action",
+            "Done.",
+            "run",
+        ]
+        assert [item["run"]["id"] for item in items if item["kind"] == "run"] == ["r1", "r2"]
+
     def test_a_build_that_keeps_failing_is_stated_in_the_reply(self, integration_app):
+        from visivo.agent.loop import MAX_BUILD_FIX_ROUNDS
+
+        failed = {"settled": True, "ok": False, "state": "failed", "logs": "no column 'total'"}
+        check = _builds(failed)
+        model = _model(
+            *[
+                step
+                for _ in range(MAX_BUILD_FIX_ROUNDS + 1)
+                for step in (
+                    _calls("write_markdown", _MARKDOWN),
+                    lambda messages, info: ModelResponse(parts=[TextPart("Fixed it.")]),
+                )
+            ]
+        )
+        agent = build_agent(integration_app, model, build_check=check)
+
+        result = agent.run_sync("add notes")
+
+        assert len(check.calls) == MAX_BUILD_FIX_ROUNDS + 1
+        assert result.output.startswith("Fixed it.")
+        assert "The last build of these changes failed" in result.output
+        assert "no column 'total'" in result.output
+
+    def test_a_reply_that_changed_nothing_is_not_built_again(self, integration_app):
+        """Dev, 2026-12-14: after a failed build the model twice replied that it
+        had fixed the insights without calling a tool, and each reply rebuilt
+        the same project and failed the same way."""
         from visivo.agent.loop import MAX_BUILD_FIX_ROUNDS
 
         failed = {"settled": True, "ok": False, "state": "failed", "logs": "no column 'total'"}
@@ -645,10 +700,49 @@ class TestItBuildsBeforeItReplies:
 
         result = agent.run_sync("add notes")
 
-        assert len(check.calls) == MAX_BUILD_FIX_ROUNDS + 1
-        assert result.output.startswith("Done.")
+        assert len(check.calls) == 1
+        retries = _retry_prompts(result.all_messages())
+        assert len(retries) == MAX_BUILD_FIX_ROUNDS
+        assert all("without changing anything" in retry for retry in retries[1:])
         assert "The last build of these changes failed" in result.output
-        assert "no column 'total'" in result.output
+
+    def test_a_fix_after_an_unchanged_reply_is_built(self, integration_app):
+        failed = {"settled": True, "ok": False, "state": "failed", "logs": "no column 'total'"}
+        check = _builds(failed, {"settled": True, "ok": True, "state": "succeeded"})
+        model = _model(
+            _calls("write_markdown", _MARKDOWN),
+            lambda messages, info: ModelResponse(parts=[TextPart("Built it.")]),
+            lambda messages, info: ModelResponse(parts=[TextPart("Fixed it.")]),
+            _calls("write_markdown", _MARKDOWN),
+        )
+
+        result = build_agent(integration_app, model, build_check=check).run_sync("add notes")
+
+        assert len(check.calls) == 2
+        assert result.output == "Done."
+
+    def test_the_stated_failure_lists_the_errors_not_the_raw_result(self, integration_app):
+        logs = (
+            "Running project\n"
+            "Failed job for insight a ....[FAILURE]\n"
+            "\terror: Insight 'a' does not reference a model, so it has no data to run.\n"
+            "Failed job for insight a ....[FAILURE]\n"
+            "\terror: Insight 'a' does not reference a model, so it has no data to run.\n"
+            "\terror: Insight 'b' does not reference a model, so it has no data to run.\n"
+        )
+        check = _builds({"settled": True, "ok": False, "state": "failed", "logs": logs})
+        agent = build_agent(
+            integration_app, _model(_calls("write_markdown", _MARKDOWN)), build_check=check
+        )
+
+        result = agent.run_sync("add notes")
+
+        assert result.output.endswith(
+            "The last build of these changes failed:\n"
+            "- Insight 'a' does not reference a model, so it has no data to run.\n"
+            "- Insight 'b' does not reference a model, so it has no data to run."
+        )
+        assert '"state"' not in result.output
 
     def test_an_unfinished_build_is_not_reported_as_done(self, integration_app):
         from visivo.agent.loop import BUILD_NOT_SETTLED_RETRY

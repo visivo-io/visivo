@@ -15,6 +15,7 @@ import asyncio
 import threading
 
 from visivo.agent.actions import attributed_to, log as action_log
+from visivo.agent.attachments import user_prompt
 from visivo.agent.loop import MAX_MODEL_REQUESTS, MAX_TOOL_CALLS, build_agent
 from visivo.agent import references, resilience
 from visivo.agent.resilience import TurnFailed, run_turn, timeline
@@ -22,7 +23,9 @@ from visivo.agent.sessions import SessionManager, SessionState
 from visivo.logger.logger import Logger
 
 
-def start(app, prompt, model, session_manager=None, session_id=None, started_on=None):
+def start(
+    app, prompt, model, session_manager=None, session_id=None, started_on=None, attachments=None
+):
     """Answer ``prompt``, in a new conversation or the one named by
     ``session_id``. Returns immediately; the turn runs in the background.
 
@@ -32,22 +35,28 @@ def start(app, prompt, model, session_manager=None, session_id=None, started_on=
     """
     manager = session_manager or SessionManager.instance()
     if session_id:
-        session = manager.add_turn(session_id, prompt)
+        session = manager.add_turn(session_id, prompt, attachments=_described(attachments))
         if session is None:
             return None
     else:
-        session = manager.create(prompt, started_on=started_on)
+        session = manager.create(prompt, started_on=started_on, attachments=_described(attachments))
 
     thread = threading.Thread(
         target=_execute,
-        args=(app, manager, session.id, prompt, model),
+        args=(app, manager, session.id, prompt, model, attachments),
         daemon=True,
     )
     thread.start()
     return session
 
 
-def _execute(app, manager, session_id, prompt, model):
+def _described(attachments):
+    from visivo.agent.attachments import describe
+
+    return [describe(item) for item in attachments or []]
+
+
+def _execute(app, manager, session_id, prompt, model, attachments=None):
     from visivo.agent import cloud_model
 
     # Bound before the try: the handler reports it, and an exception raised
@@ -87,7 +96,7 @@ def _execute(app, manager, session_id, prompt, model):
             task = loop.create_task(
                 run_turn(
                     agent,
-                    prompt,
+                    user_prompt(prompt, attachments),
                     history=history,
                     max_requests=MAX_MODEL_REQUESTS,
                     max_tool_calls=MAX_TOOL_CALLS,

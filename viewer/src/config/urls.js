@@ -198,6 +198,7 @@ const URL_PATTERNS = {
     // silently never updated and only Stop surfaced it.
     agentSession: '/api/projects/{projectId}/agent/{sessionId}/',
     agentSessionCancel: '/api/projects/{projectId}/agent/{sessionId}/cancel/',
+    agentAttachments: '/api/projects/{projectId}/agent/attachments/',
 
     // ---- Realtime ---------------------------------------------------------
     // Not a REST call — useProjectChangeListener gates its socket.io connect

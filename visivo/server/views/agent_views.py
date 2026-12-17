@@ -18,6 +18,7 @@ import os
 
 from flask import Response, jsonify, request, send_from_directory
 
+from visivo.agent import attachments
 from visivo.agent.model_config import AgentNotConfigured, resolve
 from visivo.agent.runner import start
 from visivo.agent.sessions import SessionManager, clean_title, page_size
@@ -69,6 +70,19 @@ def register_agent_views(app, flask_app):
             return Response(status=404)
         return send_from_directory(os.path.dirname(path), os.path.basename(path))
 
+    @app.route("/api/agent/attachments/", methods=["POST"])
+    @app.route("/api/projects/<project_id>/agent/attachments/", methods=["POST"])
+    def upload_agent_attachment(project_id=None):
+        upload = request.files.get("file")
+        if upload is None:
+            return jsonify({"error": "Send the file in a 'file' form field."}), 400
+        data = upload.stream.read(attachments.MAX_BYTES + 1)
+        try:
+            stored = attachments.store_local(flask_app.output_dir, upload.filename, data)
+        except attachments.AttachmentError as refused:
+            return jsonify({"error": str(refused)}), 400
+        return jsonify(stored), 201
+
     @app.route("/api/agent/", methods=["POST"])
     @app.route("/api/projects/<project_id>/agent/", methods=["POST"])
     def start_agent_session(project_id=None):
@@ -76,6 +90,10 @@ def register_agent_views(app, flask_app):
         prompt = (body.get("prompt") or "").strip()
         if not prompt:
             return jsonify({"error": "A prompt is required."}), 400
+        try:
+            attached = attachments.load_local(flask_app.output_dir, body.get("attachments") or [])
+        except attachments.AttachmentError as refused:
+            return jsonify({"error": str(refused)}), 400
 
         active = sessions.active()
         if active:
@@ -130,6 +148,7 @@ def register_agent_views(app, flask_app):
             model,
             session_id=continuing,
             started_on=body.get("started_on"),
+            attachments=attached,
         )
         if session is None:
             # Evicted between the check above and here. Vanishingly unlikely,

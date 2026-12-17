@@ -2,7 +2,7 @@ import React from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import AgentPrompt from './AgentPrompt';
+import AgentPrompt, { Transcript } from './AgentPrompt';
 import useStore from '../stores/store';
 import { futureFlags } from '../router-config';
 import {
@@ -10,6 +10,7 @@ import {
   fetchAgentSession,
   listAgentSessions,
   startAgentSession,
+  uploadAgentAttachment,
 } from '../api/agent';
 import {
   authorizationProgress,
@@ -25,6 +26,7 @@ jest.mock('../api/agent', () => ({
   listAgentSessionsPage: jest.fn(),
   renameAgentSession: jest.fn(),
   deleteAgentSession: jest.fn(),
+  uploadAgentAttachment: jest.fn(),
 }));
 
 jest.mock('../api/authorization', () => ({
@@ -376,7 +378,11 @@ describe('AgentPrompt — it is a conversation', () => {
     const transcript = await screen.findByTestId('agent-transcript');
     const order = within(transcript)
       .getAllByTestId(/^agent-turn-(user|agent)$/)
-      .map(turn => turn.textContent.replace(/^(You|Agent)/, ''));
+      .map(turn =>
+        turn.textContent
+          .replace(within(turn).queryByTestId('agent-turn-time')?.textContent || '', '')
+          .replace(/^(You|Agent)/, '')
+      );
     expect(order).toEqual(['one', 'two', 'three', 'four']);
   });
 
@@ -846,5 +852,74 @@ describe('a first message sent without a click (VIS-1759)', () => {
     expect(await screen.findByTestId('agent-notice-no-credit')).toBeInTheDocument();
     expect(screen.getByLabelText('What should the agent do?')).toHaveValue(FIRST);
     expect(screen.getByTestId('agent-send')).toBeEnabled();
+  });
+});
+
+describe('AgentPrompt — attachments', () => {
+  const png = name => new File([new Uint8Array([137, 80, 78, 71])], name, { type: 'image/png' });
+
+  it('uploads a picked file and sends its id with the prompt', async () => {
+    uploadAgentAttachment.mockResolvedValue({
+      id: 'a1',
+      name: 'bug.png',
+      content_type: 'image/png',
+      size: 4,
+    });
+    startAgentSession.mockResolvedValue({ session: session('running') });
+    fetchAgentSession.mockResolvedValue(session('running'));
+    render(<AgentPrompt />);
+
+    await userEvent.upload(await screen.findByTestId('agent-attach-input'), png('bug.png'));
+    expect(await screen.findByTestId('agent-attachment')).toHaveTextContent('bug.png');
+
+    await userEvent.type(screen.getByLabelText('What should the agent do?'), 'why?');
+    await userEvent.click(screen.getByTestId('agent-send'));
+
+    expect(startAgentSession).toHaveBeenCalledWith(
+      expect.objectContaining({ prompt: 'why?', attachments: ['a1'] })
+    );
+  });
+
+  it('refuses an unsupported file without uploading it', async () => {
+    render(<AgentPrompt />);
+    const input = await screen.findByTestId('agent-attach-input');
+    const exe = new File(['MZ'], 'tool.exe', { type: 'application/octet-stream' });
+
+    await userEvent.upload(input, exe, { applyAccept: false });
+
+    expect(uploadAgentAttachment).not.toHaveBeenCalled();
+    expect(await screen.findByText(/tool.exe is not a supported file type/)).toBeInTheDocument();
+  });
+});
+
+describe('when each turn was sent', () => {
+  const at = new Date(2026, 11, 14, 15, 20).toISOString();
+
+  it('shows the date and time in the top right of each turn', () => {
+    render(
+      <MemoryRouter future={futureFlags}>
+        <Transcript
+          entries={[
+            { role: 'user', text: 'build a model', at },
+            { role: 'agent', text: 'Built it.', at },
+          ]}
+        />
+      </MemoryRouter>
+    );
+
+    const times = screen.getAllByTestId('agent-turn-time');
+    expect(times).toHaveLength(2);
+    expect(times[0]).toHaveAttribute('datetime', at);
+    expect(times[0]).toHaveTextContent(/Dec 14.*3:20/);
+  });
+
+  it('shows no time for a turn without one', () => {
+    render(
+      <MemoryRouter future={futureFlags}>
+        <Transcript entries={[{ role: 'user', text: 'build a model' }]} />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByTestId('agent-turn-time')).not.toBeInTheDocument();
   });
 });

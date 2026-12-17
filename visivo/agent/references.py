@@ -17,7 +17,7 @@ SCHEME = "visivo:"
 RUN = "run"
 
 _LINK = re.compile(
-    r"\[(?P<label>[^\[\]\n]+)\]\(\s*<?visivo:(?P<type>[a-z_]+)/(?P<name>[^)>\n]+?)>?\s*\)"
+    r"!?\[(?P<label>[^\[\]\n]+)\]\(\s*<?visivo:(?P<type>[a-z_]+)/(?P<name>[^)>\n]+?)>?\s*\)"
 )
 _BARE = re.compile(r"(?<![\w/])visivo:(?P<type>[a-z_]+)/(?P<name>[^\s()<>\[\]`]+)")
 _TRAILING = ".,;:!?'\""

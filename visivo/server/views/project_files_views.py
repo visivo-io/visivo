@@ -6,8 +6,8 @@ from flask import jsonify, request
 
 from visivo.server.project_file_uploads import (
     FORMATS,
-    ProjectFileStore,
     UploadError,
+    store_for,
 )
 from visivo.server.project_files import (
     MAX_BYTES,
@@ -22,16 +22,11 @@ def error(message, code, status):
 
 
 def register_project_files_views(app, flask_app, output_dir):
-    stores = {}
-
     def project_root():
         return os.path.realpath(flask_app._working_dir or os.getcwd())
 
     def store():
-        root = project_root()
-        if root not in stores:
-            stores[root] = ProjectFileStore(root)
-        return stores[root]
+        return store_for(project_root())
 
     @app.errorhandler(UploadError)
     def upload_error(exc):

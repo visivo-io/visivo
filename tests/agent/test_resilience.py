@@ -433,6 +433,57 @@ class TestWhatATurnReportsAboutItself:
 
         assert [item["action"]["tool"] for item in items] == ["query_source"]
 
+    def test_each_run_shows_right_after_the_reply_it_checked(self):
+        from visivo.agent.resilience import timeline
+
+        messages = [
+            self._called("write_source", text="Making the source."),
+            self._said("Made the source."),
+            self._called("write_source", text="The run failed. Fixing the path."),
+            self._said("Fixed the path."),
+        ]
+        actions = [
+            {"id": 1, "tool": "write_source"},
+            {"id": 2, "tool": "build", "object": {"name": "r1", "state": "failed"}},
+            {"id": 3, "tool": "write_source"},
+            {"id": 4, "tool": "build", "object": {"name": "r2", "state": "succeeded"}},
+        ]
+
+        items = timeline(messages, actions, carried=())
+
+        assert [
+            item["text"] if item["kind"] == "text" else item.get("action", item.get("run"))
+            for item in items
+        ] == [
+            "Making the source.",
+            {"id": 1, "tool": "write_source"},
+            "Made the source.",
+            {"id": "r1", "state": "failed"},
+            "The run failed. Fixing the path.",
+            {"id": 3, "tool": "write_source"},
+            "Fixed the path.",
+            {"id": "r2", "state": "succeeded"},
+        ]
+
+    def test_a_reply_that_built_nothing_takes_no_run(self):
+        from visivo.agent.resilience import timeline
+
+        messages = [self._said("Nothing to change."), self._called("list_sources")]
+        actions = [{"id": 1, "tool": "list_sources"}]
+
+        items = timeline(messages, actions, carried=())
+
+        assert [item["kind"] for item in items] == ["text", "action"]
+
+    def test_a_run_started_before_the_messages_caught_up_still_shows(self):
+        from visivo.agent.resilience import timeline
+
+        build = {"id": 1, "tool": "build", "object": {"name": "r1", "state": "running"}}
+
+        assert timeline([], [build], carried=()) == [
+            {"kind": "run", "run": {"id": "r1", "state": "running"}}
+        ]
+
     def test_a_turn_that_has_said_nothing_reports_nothing(self):
         from visivo.agent.resilience import timeline
 
