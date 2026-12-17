@@ -7,6 +7,7 @@ import InlineRenameInput from './InlineRenameInput';
 import useInlineRename from '../../../hooks/useInlineRename';
 import { countReferencingInsights } from '../../../utils/refWalk';
 import { getTypeColors } from '../common/objectTypeConfigs';
+import FieldPill from '../common/FieldPill';
 
 // P5-D7 (e2e-gap-review.md final delta pass): the referenced-by badge is a
 // reference COUNT on a query/model object, so `model`'s token family (never
@@ -110,7 +111,7 @@ const QueryChip = ({
     return (
       <div
         data-testid={`query-chip-${name}`}
-        className="flex h-6 items-center gap-1 rounded-md border border-primary-300 bg-white px-1.5"
+        className="flex h-6 items-center gap-1 rounded-full border border-primary-300 bg-white px-2"
       >
         <InlineRenameInput
           name={name}
@@ -131,7 +132,17 @@ const QueryChip = ({
   }
 
   return (
-    <div
+    <FieldPill
+      as="div"
+      type="model"
+      name={name}
+      label={
+        <span className="inline-flex min-w-0 items-center gap-1">
+          <RunStatusDot modelState={modelState} />
+          <span className="max-w-[140px] truncate">{name}</span>
+        </span>
+      }
+      title={name}
       role="button"
       tabIndex={0}
       data-testid={`query-chip-${name}`}
@@ -143,20 +154,15 @@ const QueryChip = ({
           onActivate(name);
         }
       }}
-      className={[
-        'flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md pl-2 pr-1 text-[11px] transition-colors',
-        active
-          ? 'border border-primary-200 bg-primary-50 text-primary-700'
-          : 'border border-transparent bg-gray-100 text-gray-600 hover:bg-gray-200/70',
-      ].join(' ')}
+      className={`shrink-0 cursor-pointer transition-shadow ${
+        active ? 'ring-2 ring-primary-400 ring-offset-1' : 'opacity-75 hover:opacity-100'
+      }`}
     >
-      <RunStatusDot modelState={modelState} />
-      <span className="max-w-[140px] truncate font-medium">{name}</span>
       {referencedCount > 0 && (
         <span
           data-testid={`query-chip-${name}-ref-badge`}
           title={`${referencedCount} draft insight${referencedCount === 1 ? '' : 's'} reference this query`}
-          className={`ml-0.5 inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[9px] font-semibold ${REF_BADGE_COLORS.bg} ${REF_BADGE_COLORS.text}`}
+          className={`ml-0.5 inline-flex items-center gap-0.5 rounded-full bg-white/80 px-1 py-0.5 text-[9px] font-semibold ${REF_BADGE_COLORS.text}`}
         >
           <PiLink className="h-2.5 w-2.5" aria-hidden="true" />
           {referencedCount}
@@ -187,7 +193,7 @@ const QueryChip = ({
                 title="Query options"
                 aria-label={`Options for ${name}`}
                 data-testid={`query-chip-${name}-menu-trigger`}
-                className="ml-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-primary-400 hover:bg-primary-100 hover:text-primary-600"
+                className="ml-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full opacity-70 hover:bg-white/70 hover:opacity-100"
               >
                 <PiDotsThree className="h-3 w-3" />
               </button>
@@ -224,7 +230,7 @@ const QueryChip = ({
         </span>
       )}
       {deleteConfirmDialog}
-    </div>
+    </FieldPill>
   );
 };
 
@@ -246,9 +252,12 @@ const ExplorationQueryChips = () => {
 
   return (
     <div
-      className="flex flex-shrink-0 items-center gap-1 overflow-x-auto border-b border-secondary-200 bg-white px-2 py-1.5"
+      className="flex flex-shrink-0 flex-wrap items-center gap-1.5 border-b border-gray-200 bg-secondary-50 px-4 py-2"
       data-testid="exploration-query-chips"
     >
+      <span className="mr-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+        Models
+      </span>
       {tabs.map(name => (
         <QueryChip
           key={name}
@@ -262,21 +271,19 @@ const ExplorationQueryChips = () => {
           onDelete={closeModelTab}
         />
       ))}
-      <button
-        type="button"
-        onClick={() => createModelTab()}
-        title="New query"
-        aria-label="New query"
-        data-testid="query-chip-add"
-        // B14 part 2 (Explore 2.0 Phase 3b cutover): retargets the
-        // onboarding manifest's `build_model` item, whose old anchor
-        // (`model-tab-bar`, the retired horizontal ModelTabBar's "+") has
-        // zero remaining producers now that this chip row replaces it.
-        data-onb-target="query-chip-add"
-        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-dashed border-gray-300 text-gray-400 transition-colors hover:bg-gray-50 hover:text-gray-500"
-      >
-        <PiPlus className="h-3 w-3" />
-      </button>
+      <div className="ml-auto">
+        <button
+          type="button"
+          onClick={() => createModelTab()}
+          title="New model"
+          aria-label="New model"
+          data-testid="query-chip-add"
+          data-onb-target="query-chip-add"
+          className="p-1 rounded hover:bg-secondary-200 text-secondary-400 hover:text-secondary-600 transition-colors"
+        >
+          <PiPlus size={14} />
+        </button>
+      </div>
     </div>
   );
 };

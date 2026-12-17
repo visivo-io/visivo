@@ -110,16 +110,38 @@ describe('ExplorationQueryChips', () => {
     });
     render(<ExplorationQueryChips />);
     const badge = screen.getByTestId('query-chip-orders_q-ref-badge');
-    expect(badge.className).toContain('bg-amber-100');
     expect(badge.className).toContain('text-amber-800');
     expect(badge.className).not.toMatch(/\bteal-|\bcyan-/);
   });
 
-  // VIS-1228: the chip strip is `overflow-x-auto`, which the CSS spec forces to
-  // compute `overflow-y: auto` as well — an in-flow absolute menu dropping
-  // below the strip is clipped out of sight (the "dots do nothing" bug). The
-  // menu is portaled to <body> to escape the clip; guard that its items render
-  // OUTSIDE the chip-strip container rather than nested inside it.
+  test('reads like the model fields bar: a Models label, model pills and + at the end', () => {
+    act(() => {
+      useStore.getState().createModelTab('orders_q');
+    });
+    render(<ExplorationQueryChips />);
+    const strip = screen.getByTestId('exploration-query-chips');
+    expect(strip).toHaveTextContent(/^Models/);
+    expect(strip.className).toContain('bg-secondary-50');
+    const chip = screen.getByTestId('query-chip-orders_q');
+    expect(chip.className).toMatch(/rounded-full/);
+    expect(chip.className).toContain('bg-amber-100');
+    expect(chip.className).toMatch(/ring-2/);
+    const chipAndAdd = within(strip).getAllByRole('button');
+    expect(chipAndAdd[chipAndAdd.length - 1]).toBe(screen.getByTestId('query-chip-add'));
+    expect(screen.getByTestId('query-chip-add')).toHaveAttribute('aria-label', 'New model');
+  });
+
+  test('only the active query is ringed; the others are dimmed', () => {
+    act(() => {
+      useStore.getState().createModelTab('orders_q');
+      useStore.getState().createModelTab('cohort_q');
+    });
+    render(<ExplorationQueryChips />);
+    expect(screen.getByTestId('query-chip-cohort_q').className).toMatch(/ring-2/);
+    expect(screen.getByTestId('query-chip-orders_q').className).not.toMatch(/ring-2/);
+    expect(screen.getByTestId('query-chip-orders_q').className).toMatch(/opacity-75/);
+  });
+
   test('the ⋮ menu is portaled outside the overflow-clipping chip strip', () => {
     act(() => {
       useStore.getState().createModelTab('orders_q');
