@@ -1,12 +1,9 @@
 """One classifier for DuckDB type spellings, shared by the profiler and the
 shape cards."""
 
-import datetime
-from decimal import Decimal
-
 import pytest
 
-from visivo.server.services.column_types import column_kind, is_numeric, json_value
+from visivo.server.services.column_types import column_kind, is_numeric
 
 
 class TestColumnKind:
@@ -60,17 +57,3 @@ class TestColumnKind:
     def test_is_numeric(self):
         assert is_numeric("HUGEINT") and is_numeric("DECIMAL(2,1)")
         assert not is_numeric("VARCHAR") and not is_numeric("BOOLEAN")
-
-
-class TestJsonValue:
-    def test_native_values_pass_through(self):
-        for value in (None, True, 3, 1.5, "text", [1, "a"], {"k": 1}):
-            assert json_value(value) is value
-
-    def test_nan_dates_decimals_and_objects(self):
-        assert json_value(float("nan")) is None
-        assert json_value(datetime.date(2024, 1, 2)) == "2024-01-02"
-        assert json_value(datetime.datetime(2024, 1, 2, 3, 4)) == "2024-01-02T03:04:00"
-        assert json_value(Decimal("1.5")) == 1.5
-        assert json_value(object()).startswith("<object")
-        assert json_value(b"raw") == "b'raw'"

@@ -5,6 +5,7 @@ from datetime import datetime, date
 from decimal import Decimal
 
 from visivo.query.insight_aggregator import InsightAggregator
+from visivo.query.json_values import json_safe
 from visivo.models.tokenized_insight import TokenizedInsight
 import pytest
 
@@ -123,7 +124,7 @@ def test_json_serializable_conversion():
         "normal_col": [1, 2, 3],
     }
 
-    result = InsightAggregator._make_json_serializable(test_data)
+    result = json_safe(test_data)
 
     # Check conversions
     assert result["decimal_col"] == [123.45, 678.90]
@@ -476,7 +477,7 @@ def test_nested_dict_serialization():
         "mixed_list": [1, "string", {"key": "value"}, None],
     }
 
-    result = InsightAggregator._make_json_serializable(complex_data)
+    result = json_safe(complex_data)
 
     # Check nested structures are preserved
     assert result["nested"]["level1"]["level2"] == "deep_value"

@@ -37,18 +37,3 @@ def column_kind(col_type) -> str:
 
 def is_numeric(col_type) -> bool:
     return column_kind(col_type) in NUMERIC_KINDS
-
-
-def json_value(value):
-    """A DuckDB value as something ``json.dumps`` accepts: NaN to ``None``,
-    dates to ISO strings, decimals to floats, anything else to its string."""
-    if value is None or isinstance(value, (bool, int, str, list, dict)):
-        return value
-    if isinstance(value, float):
-        return None if value != value else value
-    if hasattr(value, "isoformat"):
-        return value.isoformat()
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return str(value)

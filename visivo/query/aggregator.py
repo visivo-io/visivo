@@ -1,39 +1,11 @@
 import os
 import json
-import base64
 from collections import defaultdict
-from decimal import Decimal
-from datetime import datetime, date, time
 from visivo.logger.logger import Logger
+from visivo.query.json_values import json_safe
 
 
 class Aggregator:
-    @staticmethod
-    def _make_json_serializable(obj):
-        """Convert objects to JSON-serializable format"""
-        if isinstance(obj, bytes):
-            return base64.b64encode(obj).decode("utf-8")
-        elif isinstance(obj, Decimal):
-            return float(obj)
-        elif isinstance(obj, (datetime, date)):
-            return obj.isoformat()
-        elif isinstance(obj, time):
-            return obj.isoformat()
-        elif isinstance(obj, list):
-            return [Aggregator._make_json_serializable(item) for item in obj]
-        elif isinstance(obj, dict):
-            return {key: Aggregator._make_json_serializable(value) for key, value in obj.items()}
-        elif (
-            isinstance(obj, bool)
-            or isinstance(obj, int)
-            or isinstance(obj, float)
-            or isinstance(obj, str)
-            or obj is None
-        ):
-            return obj
-        else:
-            return str(obj)
-
     @classmethod
     def aggregate(cls, json_file: str, trace_dir: str):
         # Read JSON file directly with Python instead of Polars
@@ -104,7 +76,7 @@ class Aggregator:
             result[cohort] = aggregated_row
 
         # Make result JSON-serializable (handles bytes, etc.)
-        json_safe_result = cls._make_json_serializable(result)
+        json_safe_result = json_safe(result)
 
         # Write result to JSON file
         os.makedirs(trace_dir, exist_ok=True)

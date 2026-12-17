@@ -1,12 +1,10 @@
 import os
 import json
-import base64
-from decimal import Decimal
-from datetime import datetime, date, time
 from typing import List, Dict, Any
 
 from visivo.models.tokenized_insight import TokenizedInsight
 from visivo.logger.logger import Logger
+from visivo.query.json_values import json_safe
 
 
 class InsightAggregator:
@@ -17,34 +15,6 @@ class InsightAggregator:
     InsightAggregator creates flat arrays that are optimized for DuckDB WASM queries
     and client-side interactivity.
     """
-
-    @staticmethod
-    def _make_json_serializable(obj):
-        """Convert objects to JSON-serializable format (shared with Aggregator)"""
-        if isinstance(obj, bytes):
-            return base64.b64encode(obj).decode("utf-8")
-        elif isinstance(obj, Decimal):
-            return float(obj)
-        elif isinstance(obj, (datetime, date)):
-            return obj.isoformat()
-        elif isinstance(obj, time):
-            return obj.isoformat()
-        elif isinstance(obj, list):
-            return [InsightAggregator._make_json_serializable(item) for item in obj]
-        elif isinstance(obj, dict):
-            return {
-                key: InsightAggregator._make_json_serializable(value) for key, value in obj.items()
-            }
-        elif (
-            isinstance(obj, bool)
-            or isinstance(obj, int)
-            or isinstance(obj, float)
-            or isinstance(obj, str)
-            or obj is None
-        ):
-            return obj
-        else:
-            return str(obj)
 
     @classmethod
     def aggregate_insight_data(
@@ -65,7 +35,7 @@ class InsightAggregator:
             )
 
             # Make result JSON-serializable
-            json_safe_result = cls._make_json_serializable(insight_json)
+            json_safe_result = json_safe(insight_json)
 
             # Write result to insight.json file
             os.makedirs(insight_dir, exist_ok=True)

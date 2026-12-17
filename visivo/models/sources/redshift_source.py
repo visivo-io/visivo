@@ -3,7 +3,7 @@ from visivo.models.sources.source import ServerSource
 from pydantic import Field, PrivateAttr
 from visivo.logger.logger import Logger
 from visivo.query.sqlglot_type_mapper import SqlglotTypeMapper
-import json
+from visivo.query import json_values
 
 RedshiftType = Literal["redshift"]
 
@@ -124,7 +124,7 @@ class RedshiftSource(ServerSource):
                         value = row[i]
                         # Convert complex types to JSON strings for consistency
                         if isinstance(value, (dict, list)):
-                            value = json.dumps(value)
+                            value = json_values.dumps(value)
                         row_dict[col] = value
                     result_data.append(row_dict)
 

@@ -38,8 +38,6 @@ from visivo.logger.logger import Logger
 from visivo.server.services.draft_insight import DraftInsightError, execute_draft_insight
 from visivo.server.views.insight_draft_common import parse_draft_request
 
-from visivo.server.temporal_json import isoformat_temporal_values
-
 
 def register_insight_execute_views(app, flask_app, output_dir):
     @app.route("/api/insight-execute-draft/", methods=["POST"])
@@ -59,9 +57,4 @@ def register_insight_execute_views(app, flask_app, output_dir):
             )
         except DraftInsightError as refused:
             return jsonify(refused.payload), refused.status
-        # rows are the FINAL chart rows; ISO-8601 so the client's DuckDB lane
-        # reads them without coercion.
-        return (
-            jsonify({**result, "rows": isoformat_temporal_values(result.get("rows") or [])}),
-            200,
-        )
+        return jsonify({**result, "rows": result.get("rows") or []}), 200

@@ -29,6 +29,7 @@ from visivo.server.names import name_clash
 
 
 from visivo.server.constants import resolve_host
+from visivo.server.json_provider import DriverValueJSONProvider
 
 
 def _settings_dump(setting):
@@ -39,6 +40,7 @@ class FlaskApp:
 
     def __init__(self, output_dir, project: Project, working_dir=None, host=None, port=None):
         self.app = Flask(__name__, static_folder=output_dir, static_url_path="/data")
+        self.app.json = DriverValueJSONProvider(self.app)
 
         # Which Visivo deployment this serve is bound to (VIS-1376). Everything
         # that reaches cloud reads it from here rather than from the import-time
