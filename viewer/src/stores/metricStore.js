@@ -33,6 +33,8 @@ const createMetricSlice = (set, get) => ({
       const result = await metricsApi.saveMetric(name, config, projectId);
       // Refresh metrics list to get updated status
       await get().fetchMetrics();
+      // A metric defined inside a model is saved into that model.
+      if (config?.parentModel) await get().fetchModels?.();
       // Trigger commit status check
       if (get().checkCommitStatus) {
         await get().checkCommitStatus();
@@ -47,8 +49,10 @@ const createMetricSlice = (set, get) => ({
   deleteMetric: async name => {
     try {
       const projectId = get().project?.id;
+      const parentModel = get().metrics.find(item => item.name === name)?.parentModel;
       await metricsApi.deleteMetric(name, projectId);
       await get().fetchMetrics();
+      if (parentModel) await get().fetchModels?.();
       // Trigger commit status check
       if (get().checkCommitStatus) {
         await get().checkCommitStatus();

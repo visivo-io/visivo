@@ -33,6 +33,8 @@ const createDimensionSlice = (set, get) => ({
       const result = await dimensionsApi.saveDimension(name, config, projectId);
       // Refresh dimensions list to get updated status
       await get().fetchDimensions();
+      // A dimension defined inside a model is saved into that model.
+      if (config?.parentModel) await get().fetchModels?.();
       // Trigger commit status check
       if (get().checkCommitStatus) {
         await get().checkCommitStatus();
@@ -47,8 +49,10 @@ const createDimensionSlice = (set, get) => ({
   deleteDimension: async name => {
     try {
       const projectId = get().project?.id;
+      const parentModel = get().dimensions.find(item => item.name === name)?.parentModel;
       await dimensionsApi.deleteDimension(name, projectId);
       await get().fetchDimensions();
+      if (parentModel) await get().fetchModels?.();
       // Trigger commit status check
       if (get().checkCommitStatus) {
         await get().checkCommitStatus();

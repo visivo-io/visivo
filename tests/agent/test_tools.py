@@ -699,6 +699,8 @@ class TestProjectLevelFieldsMustReferenceAModel:
         assert integration_app.metric_manager.get("mrr_total") is None
 
     def test_a_nested_field_needs_no_ref(self, integration_client, integration_app):
+        trips = {"sql": "select 1 as x", "source": "ref(source)"}
+        assert integration_client.post("/api/models/trips/", json=trips).status_code == 201
         response = integration_client.post(
             "/api/metrics/n/", json={"expression": "count(*)", "parentModel": "trips"}
         )

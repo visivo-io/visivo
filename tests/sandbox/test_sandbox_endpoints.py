@@ -87,10 +87,10 @@ def make_client(base_url):
 
 
 def test_project_loads(client):
-    r = client.get("/data/project.json")
+    r = client.get("/api/project/")
     assert r.status_code == 200, f"Expected 200, got {r.status_code}"
     data = r.json()
-    assert "name" in data or "dashboards" in data, "project.json missing expected keys"
+    assert "name" in data and "config" in data, "project envelope missing expected keys"
 
 
 def test_sources_list(client):
@@ -139,15 +139,37 @@ def test_metrics_list(client):
 
 
 def test_model_save_and_read(client):
-    save_data = {"name": "_sandbox_test_model", "sql": "SELECT 1 AS x, 2 AS y"}
-    r = client.post("/api/models/_sandbox_test_model/", json=save_data)
+    save_data = {"name": "sandbox_test_model", "sql": "SELECT 1 AS x, 2 AS y"}
+    r = client.post("/api/models/sandbox_test_model/", json=save_data)
     assert r.status_code in (200, 201), f"Save failed: {r.status_code} {r.text}"
 
-    r = client.get("/api/models/_sandbox_test_model/")
+    r = client.get("/api/models/sandbox_test_model/")
     assert r.status_code == 200, f"Read failed: {r.status_code}"
 
-    r = client.delete("/api/models/_sandbox_test_model/")
+    r = client.delete("/api/models/sandbox_test_model/")
     assert r.status_code in (200, 204), f"Delete failed: {r.status_code}"
+
+
+def test_nested_metric_edit_reaches_its_model(client):
+    model = {"name": "sandbox_nested_model", "sql": "SELECT 1 AS x"}
+    r = client.post("/api/models/sandbox_nested_model/", json=model)
+    assert r.status_code in (200, 201), f"Model save failed: {r.status_code} {r.text}"
+    try:
+        metric = {"expression": "sum(x)", "parentModel": "sandbox_nested_model"}
+        r = client.post("/api/metrics/sandbox_nested_metric/", json=metric)
+        assert r.status_code in (200, 201), f"Metric save failed: {r.status_code} {r.text}"
+
+        r = client.get("/api/models/sandbox_nested_model/")
+        metrics = (r.json().get("config") or {}).get("metrics") or []
+        names = {m.get("name"): m.get("expression") for m in metrics}
+        assert names == {"sandbox_nested_metric": "sum(x)"}, f"Model metrics: {metrics}"
+
+        r = client.post(
+            "/api/metrics/orphan_metric/", json={"expression": "sum(x)", "parentModel": "ghost"}
+        )
+        assert r.status_code == 400, f"Missing parent: {r.status_code} {r.text}"
+    finally:
+        client.delete("/api/models/sandbox_nested_model/")
 
 
 def main():

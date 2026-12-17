@@ -277,4 +277,6 @@ def install_field_rules(app) -> None:
         manager = getattr(app, manager_name)
         manager.dependents_error = partial(dependents_error, app, manager_name)
     app.metric_manager.source_names = partial(source_names, app)
+    app.metric_manager.model_manager = app.model_manager
+    app.dimension_manager.model_manager = app.model_manager
     app.dimension_manager.source_names = partial(source_names, app)

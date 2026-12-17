@@ -83,6 +83,12 @@ class TestModelScopedFields:
     """The parse lets fields under different models share a name, and nothing
     else. The check follows it, so the parent is set before the save."""
 
+    @pytest.fixture(autouse=True)
+    def models(self, integration_client):
+        for name in ("a", "b"):
+            body = {"sql": "select 1 as x", "source": "ref(source)"}
+            assert _post(integration_client, "models", name, body).status_code == 201
+
     def test_fields_under_different_models_may_share_a_name(self, integration_client):
         _post(integration_client, "dimensions", "total", {**EXPRESSION, "parentModel": "a"})
 

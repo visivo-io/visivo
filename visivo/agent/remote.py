@@ -218,10 +218,11 @@ def _write_through(manager, client, type_key):
 
     def save(name, obj):
         original_save(name, obj)
-        config = obj.model_dump(exclude_none=True, mode="json")
-        # The body the editor posts: a scoped field carries its model as
-        # `parentModel`, which model_dump leaves out with the private attribute.
         parent = getattr(obj, "_parent_name", None)
+        if parent and getattr(manager, "model_manager", None) is not None:
+            # Written into its parent model, whose own save reached core.
+            return
+        config = obj.model_dump(exclude_none=True, mode="json")
         if parent:
             config["parentModel"] = parent
         client.save_object(type_key, name, config)
