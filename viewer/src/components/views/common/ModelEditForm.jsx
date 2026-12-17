@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import useFormBaseline from '../../../hooks/useFormBaseline';
 import SqlMonacoEditor from '../../explorer/SqlMonacoEditor';
 import { resolveModelSourceName } from '../../../utils/resolveModelSourceName';
@@ -7,11 +7,20 @@ import RefSelector from './RefSelector';
 import { FormInput, FormAlert, FormLayout, FormFooter } from '../../styled/FormComponents';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import AddIcon from '@mui/icons-material/Add';
-import RemoveIcon from '@mui/icons-material/Remove';
+import RepeatableItemCard from './RepeatableItemCard';
 import { getTypeByValue } from './objectTypeConfigs';
-import InlineFieldEditor from './InlineFieldEditor';
+import FieldExpressionEditor, { FieldTypeBadge } from './FieldExpressionEditor';
+import { getSourceDialect } from '../../../stores/explorerStore';
 import useRenameFlow from '../../../hooks/useRenameFlow';
 import RenameImpactDialog from '../workspace/RenameImpactDialog';
+
+const toFieldList = (dimensions = [], metrics = []) => [
+  ...metrics.map(f => ({ ...f, kind: 'metric' })),
+  ...dimensions.map(f => ({ ...f, kind: 'dimension' })),
+];
+
+const fieldsOfKind = (fields, kind) =>
+  fields.filter(f => f.kind === kind).map(({ kind: _kind, ...field }) => field);
 
 /**
  * ModelEditForm - Form for creating/editing SqlModel
@@ -24,11 +33,7 @@ import RenameImpactDialog from '../workspace/RenameImpactDialog';
  *   options.applyToParent: (parentConfig, embeddedConfig) => newParentConfig
  */
 const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyChange }) => {
-  // Which inline row is open for editing (null = none). These used to be links
-  // into a separate editor that nothing ever wired up, so the fields had no way
-  // to be filled in.
-  const [expandedDimension, setExpandedDimension] = useState(null);
-  const [expandedMetric, setExpandedMetric] = useState(null);
+  const validateExpression = useStore(state => state.validateExplorerExpression);
   const deleteModel = useStore(state => state.deleteModel);
   const checkCommitStatus = useStore(state => state.checkCommitStatus);
   const fetchSources = useStore(state => state.fetchSources);
@@ -50,8 +55,10 @@ const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyC
   });
   const [sql, setSql] = useState('');
   const [source, setSource] = useState(null); // Stored as ref(name) format
-  const [dimensions, setDimensions] = useState([]); // Inline dimensions
-  const [metrics, setMetrics] = useState([]); // Inline metrics
+  // One list, so a field whose detected type changes keeps its place and focus.
+  const [fields, setFields] = useState([]);
+  const dimensions = useMemo(() => fieldsOfKind(fields, 'dimension'), [fields]);
+  const metrics = useMemo(() => fieldsOfKind(fields, 'metric'), [fields]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -65,16 +72,46 @@ const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyC
     [hasEmbeddedSource, source, sources, defaults]
   );
 
-  // Initialize form with model data
-  // VIS-1133: the saved model, as form state. `expandedDimension` /
-  // `expandedMetric` are UI-only and deliberately excluded — which row is open
-  // is not an unsaved change.
+  const sourceDialect = useMemo(
+    () =>
+      getSourceDialect(
+        completionSourceName,
+        (sources || []).map(s => ({ name: s.name, type: s.config?.type || s.type }))
+      ),
+    [completionSourceName, sources]
+  );
+  const validateField = useCallback(
+    expression => validateExpression?.(expression, sourceDialect),
+    [validateExpression, sourceDialect]
+  );
+
+  const updateField = (index, patch) =>
+    setFields(current => current.map((f, i) => (i === index ? { ...f, ...patch } : f)));
+  const removeField = index => setFields(current => current.filter((_, i) => i !== index));
+  const formRef = useRef(null);
+  const revealNewFieldRef = useRef(false);
+  useEffect(() => {
+    if (!revealNewFieldRef.current || fields.length === 0) return;
+    revealNewFieldRef.current = false;
+    const card = formRef.current?.querySelector(`[data-testid="field-card-${fields.length - 1}"]`);
+    card?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    card?.querySelector('input')?.focus({ preventScroll: true });
+  }, [fields.length]);
+  const appendBlankFields = count => {
+    revealNewFieldRef.current = true;
+    setFields(current => [
+      ...current,
+      ...Array.from({ length: count }, () => ({ kind: 'dimension', name: '', expression: '' })),
+    ]);
+  };
+  const addField = () => appendBlankFields(1);
+
+  // VIS-1133: the saved model, as form state.
   const applyValues = useCallback(values => {
     setName(values.name);
     setSql(values.sql);
     setSource(values.source);
-    setDimensions(values.dimensions);
-    setMetrics(values.metrics);
+    setFields(toFieldList(values.dimensions, values.metrics));
   }, []);
   // Per-object drafts: unsaved edits survive navigating away and reloads.
   const draftKey = !isCreate && model?.name ? `model:${model.name}` : undefined;
@@ -213,7 +250,7 @@ const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyC
     // `flex h-full flex-col` so FormLayout's `flex-1 overflow-y-auto` gets a
     // height to fill — the other leaf forms return a fragment and inherit that
     // from the rail, but this one owns a <form> element in between.
-    <form onSubmit={handleFormSubmit} className="flex h-full flex-col">
+    <form ref={formRef} onSubmit={handleFormSubmit} className="flex h-full flex-col">
       {rename.dialogProps && <RenameImpactDialog {...rename.dialogProps} />}
       <FormLayout>
         {error && <FormAlert variant="error">{error}</FormAlert>}
@@ -309,140 +346,54 @@ const ModelEditForm = ({ model, onSave, onCancel, onNavigateToEmbedded, onDirtyC
           />
         )}
 
-        {/* Inline Dimensions Section */}
         {!isCreate && (
-          <div className="space-y-2">
+          <div className="space-y-2" data-testid="model-fields">
             <div className="flex items-center justify-between">
               <label className="block text-sm font-medium text-gray-700">
-                Inline Dimensions
+                Metrics / Dimensions
               </label>
               <button
                 type="button"
-                onClick={() => {
-                  const newIndex = dimensions.length;
-                  setDimensions([...dimensions, { name: '', expression: '' }]);
-                  // Open it straight away — an unopened row has an empty name and
-                  // expression, which is neither valid nor editable.
-                  setExpandedDimension(newIndex);
-                }}
+                onClick={addField}
                 className="flex items-center gap-1 px-2 py-1 text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 rounded transition-colors"
               >
                 <AddIcon fontSize="small" />
-                Add
+                Add field
               </button>
             </div>
-            {dimensions.length === 0 ? (
-              <p className="text-xs text-gray-500 italic">No inline dimensions defined.</p>
+            {fields.length === 0 ? (
+              <p className="text-xs text-gray-500 italic">
+                No fields yet. Add an expression; an aggregate becomes a metric, anything else a
+                dimension.
+              </p>
             ) : (
-              <div className="space-y-1">
-                {dimensions.map((dim, index) => {
-                  const dimTypeConfig = getTypeByValue('dimension');
-                  const DimIcon = dimTypeConfig?.icon;
-                  return (
-                    <div key={index} className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedDimension(expandedDimension === index ? null : index)
-                        }
-                        className={`flex-1 flex items-center gap-2 px-3 py-2 rounded-md border transition-colors text-left ${dimTypeConfig?.colors?.node || 'bg-gray-50 border-gray-200'} ${dimTypeConfig?.colors?.bgHover || 'hover:bg-gray-100'}`}
-                      >
-                        {DimIcon && <DimIcon fontSize="small" className={dimTypeConfig?.colors?.text || 'text-gray-600'} />}
-                        <span className={`text-sm font-medium truncate ${dimTypeConfig?.colors?.text || 'text-gray-700'}`}>
-                          {dim.name || `Dimension ${index + 1}`}
-                        </span>
-                        <ChevronRightIcon fontSize="small" className={`ml-auto flex-shrink-0 ${dimTypeConfig?.colors?.text || 'text-gray-600'}`} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDimensions(dimensions.filter((_, i) => i !== index))}
-                        className="p-1 text-red-500 hover:text-red-700 hover:bg-red-50 rounded transition-colors"
-                        title="Remove dimension"
-                      >
-                        <RemoveIcon fontSize="small" />
-                      </button>
-                    </div>
-                    {expandedDimension === index && (
-                      <InlineFieldEditor
-                        kind="dimension"
-                        value={dim}
-                        onChange={next =>
-                          setDimensions(dimensions.map((d, i) => (i === index ? next : d)))
-                        }
-                      />
-                    )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Inline Metrics Section */}
-        {!isCreate && (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="block text-sm font-medium text-gray-700">
-                Inline Metrics
-              </label>
-              <button
-                type="button"
-                onClick={() => {
-                  const newIndex = metrics.length;
-                  setMetrics([...metrics, { name: '', expression: '' }]);
-                  setExpandedMetric(newIndex);
-                }}
-                className="flex items-center gap-1 px-2 py-1 text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 rounded transition-colors"
-              >
-                <AddIcon fontSize="small" />
-                Add
-              </button>
-            </div>
-            {metrics.length === 0 ? (
-              <p className="text-xs text-gray-500 italic">No inline metrics defined.</p>
-            ) : (
-              <div className="space-y-1">
-                {metrics.map((metric, index) => {
-                  const metricTypeConfig = getTypeByValue('metric');
-                  const MetricIcon = metricTypeConfig?.icon;
-                  return (
-                    <div key={index} className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setExpandedMetric(expandedMetric === index ? null : index)}
-                        className={`flex-1 flex items-center gap-2 px-3 py-2 rounded-md border transition-colors text-left ${metricTypeConfig?.colors?.node || 'bg-gray-50 border-gray-200'} ${metricTypeConfig?.colors?.bgHover || 'hover:bg-gray-100'}`}
-                      >
-                        {MetricIcon && <MetricIcon fontSize="small" className={metricTypeConfig?.colors?.text || 'text-gray-600'} />}
-                        <span className={`text-sm font-medium truncate ${metricTypeConfig?.colors?.text || 'text-gray-700'}`}>
-                          {metric.name || `Metric ${index + 1}`}
-                        </span>
-                        <ChevronRightIcon fontSize="small" className={`ml-auto flex-shrink-0 ${metricTypeConfig?.colors?.text || 'text-gray-600'}`} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setMetrics(metrics.filter((_, i) => i !== index))}
-                        className="p-1 text-red-500 hover:text-red-700 hover:bg-red-50 rounded transition-colors"
-                        title="Remove metric"
-                      >
-                        <RemoveIcon fontSize="small" />
-                      </button>
-                    </div>
-                    {expandedMetric === index && (
-                      <InlineFieldEditor
-                        kind="metric"
-                        value={metric}
-                        onChange={next =>
-                          setMetrics(metrics.map((m, i) => (i === index ? next : m)))
-                        }
-                      />
-                    )}
-                    </div>
-                  );
-                })}
-              </div>
+              fields.map((field, index) => (
+                <RepeatableItemCard
+                  key={index}
+                  title={field.name || `Field ${index + 1}`}
+                  headerExtra={<FieldTypeBadge type={field.kind} />}
+                  onRemove={() => removeField(index)}
+                  removeTitle="Remove field"
+                  data-testid={`field-card-${index}`}
+                >
+                  <FieldExpressionEditor
+                    variant="panel"
+                    name={field.name || ''}
+                    expression={field.expression || ''}
+                    onNameChange={next => updateField(index, { name: next })}
+                    onExpressionChange={next => updateField(index, { expression: next })}
+                    onValidate={validateField}
+                    onTypeDetected={kind => updateField(index, { kind })}
+                  />
+                  <FormInput
+                    id={`field-description-${index}`}
+                    label="Description (optional)"
+                    value={field.description || ''}
+                    onChange={e => updateField(index, { description: e.target.value })}
+                    data-testid="field-description"
+                  />
+                </RepeatableItemCard>
+              ))
             )}
           </div>
         )}

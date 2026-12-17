@@ -141,8 +141,8 @@ describe('AddComputedColumnPopover', () => {
     fireEvent.click(screen.getByTestId('add-btn'));
 
     expect(onAdd).not.toHaveBeenCalled();
-    expect(screen.getByTestId('validation-result')).toHaveTextContent(
-      'Column "revenue" already exists'
+    expect(screen.getByTestId('duplicate-error')).toHaveTextContent(
+      'A field named "revenue" already exists'
     );
   });
 
@@ -401,4 +401,15 @@ describe('AddComputedColumnPopover', () => {
     });
   });
 
+});
+
+describe('AddComputedColumnPopover naming', () => {
+  it('calls it a field', () => {
+    render(
+      <AddComputedColumnPopover onAdd={jest.fn()} onValidate={jest.fn()} existingNames={new Set()} />
+    );
+    expect(screen.getByTitle('Add field')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('add-computed-column-btn'));
+    expect(screen.getByText('Add field')).toBeInTheDocument();
+  });
 });

@@ -5,7 +5,7 @@ import { Button, ButtonOutline } from '../../styled/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import AddIcon from '@mui/icons-material/Add';
-import RemoveIcon from '@mui/icons-material/Remove';
+import RepeatableItemCard from './RepeatableItemCard';
 import ExpressionField from './ExpressionField';
 import Select from '../../common/Select';
 import InsightEditFormFields from './InsightEditFormFields';
@@ -375,18 +375,12 @@ const InsightEditForm = ({ insight, isCreate, onClose, onSave, onGoBack, isPrevi
                   : 'filter';
                 const typeConfig = INTERACTION_HELP[interactionType];
                 return (
-                  <div key={index} className="p-3 border border-gray-200 rounded-lg space-y-3 bg-gray-50">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-medium text-gray-600">Interaction {index + 1}</span>
-                      <button
-                        type="button"
-                        onClick={() => removeInteraction(index)}
-                        className="p-1 text-red-500 hover:text-red-700 hover:bg-red-50 rounded transition-colors"
-                        title="Remove interaction"
-                      >
-                        <RemoveIcon fontSize="small" />
-                      </button>
-                    </div>
+                  <RepeatableItemCard
+                    key={index}
+                    title={`Interaction ${index + 1}`}
+                    onRemove={() => removeInteraction(index)}
+                    removeTitle="Remove interaction"
+                  >
 
                     {/* Interaction Type Selector */}
                     <div className="relative">
@@ -417,7 +411,7 @@ const InsightEditForm = ({ insight, isCreate, onClose, onSave, onGoBack, isPrevi
                       helperText={interactionHelpText(interactionType, REF_INSERT_HINT)}
                       error={errors.interactions?.[index]}
                     />
-                  </div>
+                  </RepeatableItemCard>
                 );
               })
             )}
