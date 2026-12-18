@@ -1,6 +1,8 @@
+import { DataType } from 'apache-arrow';
 import { runDuckDBQuery } from './queries';
 import { getConnection } from './duckdb';
 import { translateExpressions } from '../api/expressions';
+import { arrowDateToIso } from './resultProcessing';
 
 /**
  * Add a model's fields (or an exploration's computed columns) to a result as
@@ -18,7 +20,9 @@ export const loadRowsIntoTable = async (db, tableName, rows) => {
   const conn = await getConnection(db);
   const tempFile = `${tableName}_${Date.now()}.json`;
   await db.registerFileText(tempFile, JSON.stringify(rows));
-  await conn.query(`CREATE OR REPLACE TABLE "${tableName}" AS SELECT * FROM read_json_auto('${tempFile}')`);
+  await conn.query(
+    `CREATE OR REPLACE TABLE "${tableName}" AS SELECT * FROM read_json_auto('${tempFile}')`
+  );
   await db.dropFile(tempFile);
   return conn;
 };
@@ -46,17 +50,26 @@ export const translateFieldColumns = async (columns, translate = translateExpres
   return columns.map(c => ({ ...c, duckdbExpression: byName.get(c.name) || c.expression }));
 };
 
+const temporalFormatter = type => {
+  if (DataType.isDate(type)) return value => arrowDateToIso(value).slice(0, 10);
+  if (DataType.isTimestamp(type)) return arrowDateToIso;
+  return null;
+};
+
 const arrowToRows = result => {
   const fields = result.schema.fields;
   const vectors = fields.map((_, i) => result.getChildAt(i));
   const columns = fields.map(f => f.name);
+  const formatters = fields.map(f => temporalFormatter(f.type));
   const rows = [];
   for (let r = 0; r < result.numRows; r++) {
     const row = {};
     for (let c = 0; c < fields.length; c++) {
       let value = vectors[c].get(r);
       // toJSON() corrupts HUGEINT/Decimal with extra quoting, so read vectors.
-      if (typeof value === 'bigint') {
+      if (value !== null && value !== undefined && formatters[c]) {
+        value = formatters[c](value);
+      } else if (typeof value === 'bigint') {
         value = Number(value);
       } else if (value !== null && value !== undefined && typeof value === 'object') {
         const s = String(value);

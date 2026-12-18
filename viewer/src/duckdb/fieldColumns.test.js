@@ -1,17 +1,14 @@
 /* global BigInt */
-import {
-  computeFieldColumns,
-  fieldSelectPart,
-  translateFieldColumns,
-} from './fieldColumns';
+import { computeFieldColumns, fieldSelectPart, translateFieldColumns } from './fieldColumns';
+import { DateDay, TimestampMicrosecond } from 'apache-arrow';
 import { runDuckDBQuery } from './queries';
 
 jest.mock('./queries', () => ({ runDuckDBQuery: jest.fn() }));
 jest.mock('./duckdb', () => ({ getConnection: jest.fn() }));
 jest.mock('../api/expressions', () => ({ translateExpressions: jest.fn() }));
 
-const arrow = (columns, rows) => ({
-  schema: { fields: columns.map(name => ({ name })) },
+const arrow = (columns, rows, types = {}) => ({
+  schema: { fields: columns.map(name => ({ name, type: types[name] })) },
   numRows: rows.length,
   getChildAt: i => ({ get: r => rows[r][columns[i]] }),
 });
@@ -80,5 +77,25 @@ describe('computeFieldColumns', () => {
       {},
       'SELECT *, NULL AS "bad", x AS "ok" FROM "t"'
     );
+  });
+
+  it('returns dates and timestamps as ISO strings, not epoch milliseconds', async () => {
+    runDuckDBQuery.mockResolvedValue(
+      arrow(
+        ['day', 'at', 'n'],
+        [
+          { day: 1792627200000, at: 1792670400000, n: 1 },
+          { day: null, at: null, n: 2 },
+        ],
+        { day: new DateDay(), at: new TimestampMicrosecond() }
+      )
+    );
+    const out = await computeFieldColumns({}, 't', [
+      { name: 'n', type: 'dimension', duckdbExpression: 'n' },
+    ]);
+    expect(out.rows).toEqual([
+      { day: '2026-10-22', at: '2026-10-22T12:00:00.000Z', n: 1 },
+      { day: null, at: null, n: 2 },
+    ]);
   });
 });
