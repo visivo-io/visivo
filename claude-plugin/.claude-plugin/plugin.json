@@ -1,7 +1,7 @@
 {
   "name": "visivo",
   "displayName": "Visivo",
-  "version": "2.3.5",
+  "version": "2.3.6",
   "description": "Build Visivo dashboards with Claude: project YAML and the visivo CLI, the local Visivo MCP server, and your projects in Visivo Cloud.",
   "author": {
     "name": "Visivo",

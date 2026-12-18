@@ -1,0 +1,1 @@
+var e=()=>``,t=e=>(typeof e!=`string`||e.startsWith(`/`),e),n=e=>{let t=e;if(typeof t==`string`)try{t=JSON.parse(t)}catch{return[]}return!t||!Array.isArray(t.diagnostics)?[]:t.diagnostics.filter(e=>e&&typeof e.message==`string`)};export{e as n,t as r,n as t};
