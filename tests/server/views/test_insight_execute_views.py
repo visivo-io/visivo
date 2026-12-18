@@ -19,6 +19,7 @@ from visivo.models.interaction import InsightInteraction
 from visivo.models.inputs.types.multi_select import MultiSelectInput
 from visivo.models.models.sql_model import SqlModel
 from visivo.models.sources.duckdb_source import DuckdbSource
+from visivo.server.json_provider import DriverValueJSONProvider
 from visivo.server.views.insight_execute_views import register_insight_execute_views
 
 
@@ -56,6 +57,7 @@ def project(duckdb_file):
 @pytest.fixture
 def app(tmp_path, project):
     app = Flask(__name__)
+    app.json = DriverValueJSONProvider(app)
     app.config["TESTING"] = True
     stub = FlaskAppStub(project)
     register_insight_execute_views(app, stub, str(tmp_path))
@@ -145,6 +147,7 @@ def test_insight_referencing_an_input_is_409_requires_client_lane(duckdb_file, t
         name="p", sources=[source], models=[model], inputs=[an_input], insights=[insight]
     )
     app = Flask(__name__)
+    app.json = DriverValueJSONProvider(app)
     register_insight_execute_views(app, FlaskAppStub(proj), str(tmp_path))
     client = app.test_client()
 
@@ -196,6 +199,7 @@ def test_multi_source_insight_is_rejected_400_multi_source(duckdb_file, tmp_path
         name="p", sources=[source1, source2], models=[model_a, model_b], insights=[insight]
     )
     app = Flask(__name__)
+    app.json = DriverValueJSONProvider(app)
     register_insight_execute_views(app, FlaskAppStub(proj), str(tmp_path))
     client = app.test_client()
 
@@ -239,6 +243,7 @@ def test_datetime_rows_serialise_as_iso8601_not_rfc1123(duckdb_file, tmp_path):
     model = SqlModel(name="readings_q", sql="SELECT * FROM readings", source="ref(warehouse)")
     proj = Project(name="p", sources=[source], models=[model])
     app = Flask(__name__)
+    app.json = DriverValueJSONProvider(app)
     register_insight_execute_views(app, FlaskAppStub(proj), str(tmp_path))
     client = app.test_client()
 

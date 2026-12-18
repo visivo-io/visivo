@@ -9,13 +9,13 @@ the agent classify a column the same way because they call the same code.
 import re
 
 from visivo.agent.charting.schema import ShapeCard
+from visivo.query.json_values import json_safe
 from visivo.server.services.column_types import (
     BOOLEAN,
     FLOAT,
     INTEGER,
     TIME,
     column_kind,
-    json_value,
 )
 from visivo.server.services.geo_lists import geo_kind_for
 
@@ -228,7 +228,7 @@ def shape_card(column, profiled_rows):
                 p99=column.get("p99"),
                 zeros_pct=column.get("zeros_pct"),
             )
-        stats = {k: json_value(v) for k, v in stats.items()}
+        stats = {k: json_safe(v) for k, v in stats.items()}
 
     # Top values describe a column you split or filter by; for a measure, an
     # identifier or prose they are twenty arbitrary rows.

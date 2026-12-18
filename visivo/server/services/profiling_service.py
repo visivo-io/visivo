@@ -14,12 +14,12 @@ from visivo.constants import DEFAULT_RUN_ID
 from visivo.jobs.run_model_data_job import AGENT_QUERY_TIMEOUT_S, execute_and_get_result
 from visivo.logger.logger import Logger
 from visivo.output_paths import model_data_file, run_dir
+from visivo.query.json_values import json_safe
 from visivo.server.services.column_types import (
     NUMERIC_KINDS,
     TEXT,
     column_kind,
     is_numeric,
-    json_value,
 )
 from visivo.server.services.shape_card import shape_cards
 
@@ -274,7 +274,7 @@ class ProfilingService:
                     "name": name,
                     "type": row["column_type"],
                     "null_count": row_count - agg["non_null"],
-                    "null_percentage": json_value(row.get("null_percentage")),
+                    "null_percentage": json_safe(row.get("null_percentage")),
                     "distinct": agg["distinct"],
                     "min": self._typed_bound(row.get("min"), numeric),
                     "max": self._typed_bound(row.get("max"), numeric),
@@ -349,7 +349,7 @@ class ProfilingService:
             except TypeError:
                 pairs.sort(key=lambda pair: (-pair[1], str(pair[0])))
             result[name] = [
-                {"value": json_value(value), "count": count} for value, count in pairs[: int(top_n)]
+                {"value": json_safe(value), "count": count} for value, count in pairs[: int(top_n)]
             ]
         return result
 
@@ -373,7 +373,7 @@ class ProfilingService:
                     float(value) if "." in str(value) or "e" in str(value).lower() else int(value)
                 )
             except (TypeError, ValueError):
-                return json_value(value)
+                return json_safe(value)
         return str(value)
 
     def get_histogram(self, model_name: str, column: str, bins: int = 20) -> Dict[str, Any]:
@@ -515,7 +515,7 @@ class ProfilingService:
         """
         total_count = conn.execute(total_query).fetchone()[0]
 
-        buckets = [{"value": json_value(value), "count": count} for value, count in result]
+        buckets = [{"value": json_safe(value), "count": count} for value, count in result]
 
         return {
             "model_name": model_name,

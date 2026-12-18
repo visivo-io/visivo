@@ -23,7 +23,7 @@ from sqlalchemy import (
 from sqlalchemy.pool import NullPool
 from visivo.logger.logger import Logger
 from copy import deepcopy
-import json
+from visivo.query import json_values
 from datetime import datetime, date, time
 from decimal import Decimal
 from sqlglot.schema import MappingSchema
@@ -164,7 +164,7 @@ class SqlalchemySource(Source, ABC):
                 value = row[i]
                 # Convert complex types to JSON strings for consistency
                 if isinstance(value, (dict, list)):
-                    value = json.dumps(value)
+                    value = json_values.dumps(value)
                 row_dict[col] = value
             result_data.append(row_dict)
 
