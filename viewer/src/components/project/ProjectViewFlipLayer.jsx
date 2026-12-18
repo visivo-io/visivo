@@ -7,6 +7,7 @@ import ItemActionMenu from './ItemActionMenu';
 import copyItemLink from './copyItemLink';
 import { emitWorkspaceEvent } from '../views/workspace/telemetry';
 import { useViewerNavigate } from '../../hooks/useViewerNavigate';
+import { isDistBuild } from '../../contexts/URLContext';
 
 /**
  * ProjectViewFlipLayer — VIS-788 / I-1 (View-mode flip gesture).
@@ -234,13 +235,18 @@ const ProjectViewFlipLayer = ({ rootRef, dashboardConfig }) => {
             icon: PiLink,
             onSelect: copyItemLink,
           },
-          {
-            id: 'flip',
-            label: isFlipped ? 'Hide lineage' : 'Flip to lineage',
-            icon: PiTreeStructure,
-            active: isFlipped,
-            onSelect: () => toggleFlip(key),
-          },
+          // A dist bundle ships no lineage data.
+          ...(isDistBuild()
+            ? []
+            : [
+                {
+                  id: 'flip',
+                  label: isFlipped ? 'Hide lineage' : 'Flip to lineage',
+                  icon: PiTreeStructure,
+                  active: isFlipped,
+                  onSelect: () => toggleFlip(key),
+                },
+              ]),
         ];
         return (
           <ItemActionMenu
