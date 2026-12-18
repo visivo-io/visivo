@@ -74,3 +74,25 @@ describe('mounted at the site root', () => {
     expect(routerAt('/', '').state.matches).not.toHaveLength(0);
   });
 });
+
+describe('the lineage page', () => {
+  test('matches its own route, not a dashboard named after it', () => {
+    const router = routerAt('/-/lineage', '');
+    const leaf = router.state.matches.at(-1);
+
+    expect(leaf.route.path).toBe('/-/lineage');
+    expect(leaf.params.dashboardName).toBeUndefined();
+  });
+
+  test('a dashboard named "lineage" still opens as a dashboard', () => {
+    const router = routerAt('/lineage', '');
+
+    expect(router.state.matches.at(-1).params.dashboardName).toBe('lineage');
+  });
+
+  test('follows the deployment root', () => {
+    const router = routerAt('/path/sub/-/lineage', '/path/sub');
+
+    expect(router.state.matches.at(-1).route.path).toBe('/-/lineage');
+  });
+});

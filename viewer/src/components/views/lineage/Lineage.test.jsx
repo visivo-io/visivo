@@ -35,7 +35,9 @@ jest.mock('reactflow', () => {
     getZoom: jest.fn(() => 1),
   };
   global.__mockFlowInstance = instance;
-  const MockReactFlow = ({ nodes, edges, onNodeClick, onInit, children }) => {
+  const MockReactFlow = props => {
+    const { nodes, edges, onNodeClick, onInit, children } = props;
+    global.__lastFlowProps = props;
     ReactMock.useEffect(() => {
       if (onInit) onInit(instance);
     }, [onInit]);
@@ -164,6 +166,43 @@ describe('Lineage', () => {
     expect(
       screen.getByText('Click the + button to create your first source or model')
     ).toBeInTheDocument();
+  });
+
+  describe('read-only (a dist bundle)', () => {
+    it('cannot connect or delete edges', async () => {
+      render(<Lineage readOnly />);
+      await waitFor(() => expect(screen.queryByText('Loading...')).not.toBeInTheDocument());
+
+      expect(global.__lastFlowProps.onConnect).toBeUndefined();
+      expect(global.__lastFlowProps.onEdgesDelete).toBeUndefined();
+      expect(global.__lastFlowProps.nodesConnectable).toBe(false);
+      expect(global.__lastFlowProps.deleteKeyCode).toBeNull();
+    });
+
+    it('does not invite the reader to create objects', async () => {
+      render(<Lineage readOnly />);
+
+      expect(await screen.findByText('No sources or models yet')).toBeInTheDocument();
+      expect(
+        screen.queryByText('Click the + button to create your first source or model')
+      ).not.toBeInTheDocument();
+    });
+
+    it('stays editable by default', async () => {
+      render(<Lineage />);
+      await waitFor(() => expect(screen.queryByText('Loading...')).not.toBeInTheDocument());
+
+      expect(global.__lastFlowProps.onConnect).toEqual(expect.any(Function));
+      expect(global.__lastFlowProps.nodesConnectable).toBe(true);
+    });
+  });
+
+  it('finishes loading when one list cannot be fetched', async () => {
+    mockFetchDefaults.mockRejectedValue(new Error('not available in dist'));
+
+    render(<Lineage />);
+
+    await waitFor(() => expect(screen.queryByText('Loading...')).not.toBeInTheDocument());
   });
 
   it('fetches all object types on mount', async () => {

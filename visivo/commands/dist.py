@@ -58,7 +58,9 @@ def dist(
         "`visivo serve` session are not; save them first."
     )
     Logger.instance().info(
-        f"Preview it with: python -m http.server --directory {dist_dir}. "
+        f"Preview it with: npx serve -s {dist_dir}. "
+        "The -s flag answers every path with index.html, so links to a dashboard or to "
+        "lineage open directly. "
         "Opening index.html from file:// does not work, because the viewer needs a web server. "
         "To host under a sub-path, pass --deployment-root."
     )

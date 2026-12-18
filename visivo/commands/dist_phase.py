@@ -261,11 +261,18 @@ def dist_phase(
         with open(f"{dist_dir}/data/models.json", "w") as f:
             json.dump(models_list, f)
 
-        # The list endpoints a template dashboard resolves its slots through.
+        from visivo.commands.dist_lists import collect_dist_lists
+
         os.makedirs(f"{dist_dir}/data/lists", exist_ok=True)
-        for list_key, entries in Serializer(project=project).collect_item_lists().items():
+        object_lists = collect_dist_lists(project, working_dir=working_dir)
+        for list_key, entries in object_lists.items():
+            if list_key == "dashboards":
+                continue
             with open(f"{dist_dir}/data/lists/{list_key}.json", "w") as f:
                 json.dump({list_key: entries}, f)
+        dashboard_children = {
+            entry["name"]: entry["child_item_names"] for entry in object_lists["dashboards"]
+        }
 
         # Generate insights.json for dist mode
         insights_src = os.path.join(run_dir, "insights")
@@ -348,6 +355,7 @@ def dist_phase(
                     # A dist bundle is a snapshot of committed state — nothing
                     # in it is a draft, so every dashboard reads as published.
                     "status": "published",
+                    "child_item_names": dashboard_children.get(dashboard_name, []),
                     "config": dashboard,
                     "signed_thumbnail_file_url": (
                         f"{deployment_root}/data/dashboards/{dashboard_name}.png"

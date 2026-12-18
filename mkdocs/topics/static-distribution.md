@@ -87,6 +87,10 @@ data:
   your host either, once the data files and the DuckDB parquet extension have loaded —
   and that extension comes from the public internet, not the bundle
   ([details](#external-requests)).
+- **Lineage.** The **Lineage** link in the header opens a read-only graph of every
+  source, model, insight, chart, table, and dashboard, at `/-/lineage`. "Flip to
+  lineage" on a dashboard item shows that item's chain. A source appears with its type
+  only: no host, user, or database name ships in the bundle.
 - **Any static host.** No runtime, no database driver, no environment variables. The
   `--deployment-root` flag rewrites every asset and data URL so the bundle works from a
   sub-path.
@@ -183,15 +187,15 @@ CDN is contacted; the UI uses fonts that ship with it or are already on the mach
 
 ## Trying it locally
 
-Any static file server can preview a bundle:
+Preview a bundle with a static server that answers every path with `index.html`:
 
 ```bash
-cd dist
-python -m http.server 8000
+npx serve -s dist
 ```
 
-Then open `http://localhost:8000`. (Deep links into dashboards need the SPA fallback,
-which `http.server` does not provide — navigate from the root page.)
+The `-s` flag gives that fallback, so a link to a dashboard or to the lineage page
+(`/-/lineage`) opens directly. `python -m http.server` has no fallback: with it, only
+the root page opens directly, and every other page 404s on refresh.
 
 ## When to reach for `dist`
 

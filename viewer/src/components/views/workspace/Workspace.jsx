@@ -5,6 +5,7 @@ import WorkspaceShell from './WorkspaceShell';
 import { emitWorkspaceEvent, markBuildModeEntered } from './telemetry';
 import { useWorkspaceScope } from './useWorkspaceScope';
 import useProjectChangeListener from './useProjectChangeListener';
+import useLoadProjectObjects from '../../../hooks/useLoadProjectObjects';
 import { workspaceTargetFromUrl, WORKSPACE_BASE } from './workspaceUrl';
 import { isWorkspaceView, DEFAULT_WORKSPACE_VIEW } from './higherLevelViews';
 import { getViewerBase } from '../../../contexts/viewerBase';
@@ -47,60 +48,14 @@ const Workspace = () => {
   // external-edit banner when a hot reload dropped unsaved drafts).
   useProjectChangeListener();
 
-  // Collection loaders — hoisted here from the Library so the rail is a
-  // pure consumer and other workspace surfaces (canvas, outline, project
-  // editor) can rely on the same fetch on the route container's mount.
-  const fetchCharts = useStore(s => s.fetchCharts);
-  const fetchTables = useStore(s => s.fetchTables);
-  const fetchMarkdowns = useStore(s => s.fetchMarkdowns);
-  const fetchInputs = useStore(s => s.fetchInputs);
-  const fetchSources = useStore(s => s.fetchSources);
-  const fetchModels = useStore(s => s.fetchModels);
-  const fetchDimensions = useStore(s => s.fetchDimensions);
-  const fetchMetrics = useStore(s => s.fetchMetrics);
-  const fetchRelations = useStore(s => s.fetchRelations);
-  const fetchInsights = useStore(s => s.fetchInsights);
-  const fetchDashboards = useStore(s => s.fetchDashboards);
-  // Explore 2.0 Phase 2: the exploration list backs both Explorer Home's
-  // gallery and a deep-linked `/workspace/exploration/:id`'s not-found check
-  // (ExplorationPane) — fetched here so it's populated before either mounts.
+  useLoadProjectObjects();
   const fetchExplorations = useStore(s => s.fetchExplorations);
+  useEffect(() => {
+    Promise.resolve(fetchExplorations?.()).catch(() => {});
+  }, [fetchExplorations]);
 
   const projectName = project?.name || 'project';
   const projectId = project?.id;
-
-  // Fire every collection load when the workspace mounts. Per-slice fetches
-  // record their own errors; the `.catch` just guards against an unhandled
-  // promise rejection.
-  useEffect(() => {
-    Promise.all([
-      fetchCharts(),
-      fetchTables(),
-      fetchMarkdowns(),
-      fetchInputs(),
-      fetchSources(),
-      fetchModels(),
-      fetchDimensions(),
-      fetchMetrics(),
-      fetchRelations(),
-      fetchInsights(),
-      fetchDashboards(),
-      fetchExplorations(),
-    ]).catch(() => {});
-  }, [
-    fetchCharts,
-    fetchTables,
-    fetchMarkdowns,
-    fetchInputs,
-    fetchSources,
-    fetchModels,
-    fetchDimensions,
-    fetchMetrics,
-    fetchRelations,
-    fetchInsights,
-    fetchDashboards,
-    fetchExplorations,
-  ]);
 
   // Probe capabilities on mount / when the project changes. Under `visivo serve`
   // the Home shell already does this, but core mounts the Workspace directly

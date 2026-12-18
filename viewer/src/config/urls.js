@@ -226,8 +226,14 @@ const URL_PATTERNS = {
     // fetchModelJobs returned [] and every model-backed table said "No data
     // available" while the charts beside it rendered.
     modelJobsQuery: '/data/models.json',
-    // A template dashboard names its items rather than inlining them, so it
-    // resolves each one through these lists.
+    // Lineage reads every object list; a template dashboard resolves its items
+    // through the last four.
+    sourcesList: '/data/lists/sources.json',
+    modelsList: '/data/lists/models.json',
+    dimensionsList: '/data/lists/dimensions.json',
+    metricsList: '/data/lists/metrics.json',
+    relationsList: '/data/lists/relations.json',
+    insightsList: '/data/lists/insights.json',
     chartsList: '/data/lists/charts.json',
     tablesList: '/data/lists/tables.json',
     markdownsList: '/data/lists/markdowns.json',

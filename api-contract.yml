@@ -19,6 +19,7 @@ entries:
     serves:
     - studio
     - cloud
+    - dist
   sourceDetail:
     path: /api/sources/{name}/
     verbs:
@@ -86,6 +87,7 @@ entries:
     serves:
     - studio
     - cloud
+    - dist
   modelDetail:
     path: /api/models/{name}/
     verbs:
@@ -123,6 +125,7 @@ entries:
     serves:
     - studio
     - cloud
+    - dist
   dimensionDetail:
     path: /api/dimensions/{name}/
     verbs:
@@ -143,6 +146,7 @@ entries:
     serves:
     - studio
     - cloud
+    - dist
   metricDetail:
     path: /api/metrics/{name}/
     verbs:
@@ -163,6 +167,7 @@ entries:
     serves:
     - studio
     - cloud
+    - dist
   relationDetail:
     path: /api/relations/{name}/
     verbs:
@@ -183,6 +188,7 @@ entries:
     serves:
     - studio
     - cloud
+    - dist
   insightDetail:
     path: /api/insights/{name}/
     verbs:

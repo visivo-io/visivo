@@ -44,6 +44,8 @@ import { formatRefExpression } from '../../../utils/refString';
  *                        can mount an "Open / Open in new tab" context menu.
  *                        When provided, the browser's default menu is
  *                        suppressed for node right-clicks only.
+ *   - `readOnly`       — no drag-to-connect and no edge delete, for a dist
+ *                        bundle, which has no server to save to.
  */
 // Fallbacks for centring before React Flow has measured a node. These mirror
 // computeLayout's estimate so the camera lands where the layout put it.
@@ -55,6 +57,7 @@ const Lineage = ({
   onNodeSelect = null,
   onResetScope = null,
   onNodeContextMenu = null,
+  readOnly = false,
 } = {}) => {
   // Sources
   const fetchSources = useStore(state => state.fetchSources);
@@ -129,7 +132,7 @@ const Lineage = ({
       }
       return;
     }
-    Promise.all([
+    Promise.allSettled([
       fetchSources(),
       fetchModels(),
       fetchDimensions(),
@@ -571,9 +574,11 @@ const Lineage = ({
           {initialLoadDone && dagNodes.length === 0 && (
             <div className="absolute inset-0 flex flex-col items-center justify-center bg-gray-50">
               <div className="text-gray-400 text-lg mb-2">No sources or models yet</div>
-              <div className="text-gray-400 text-sm">
-                Click the + button to create your first source or model
-              </div>
+              {!readOnly && (
+                <div className="text-gray-400 text-sm">
+                  Click the + button to create your first source or model
+                </div>
+              )}
             </div>
           )}
 
@@ -592,8 +597,9 @@ const Lineage = ({
             nodeTypes={nodeTypes}
             onNodeClick={handleNodeClick}
             onNodeContextMenu={handleNodeContextMenu}
-            onConnect={handleConnect}
-            onEdgesDelete={handleEdgesDelete}
+            onConnect={readOnly ? undefined : handleConnect}
+            onEdgesDelete={readOnly ? undefined : handleEdgesDelete}
+            nodesConnectable={!readOnly}
             onInit={instance => {
               reactFlowInstance.current = instance;
               setFlowReady(true);
@@ -601,7 +607,7 @@ const Lineage = ({
             minZoom={0.1}
             maxZoom={2}
             style={{ background: '#f8fafc' }}
-            deleteKeyCode={['Backspace', 'Delete']}
+            deleteKeyCode={readOnly ? null : ['Backspace', 'Delete']}
             defaultEdgeOptions={{ animated: true }}
           >
             <Background color="#e2e8f0" gap={16} />

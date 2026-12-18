@@ -7,6 +7,8 @@ import ItemActionMenu from './ItemActionMenu';
 import copyItemLink from './copyItemLink';
 import { emitWorkspaceEvent } from '../views/workspace/telemetry';
 import { useViewerNavigate } from '../../hooks/useViewerNavigate';
+import { isDistBuild } from '../../contexts/URLContext';
+import { distLineageHref } from '../DistLineage';
 
 /**
  * ProjectViewFlipLayer — VIS-788 / I-1 (View-mode flip gesture).
@@ -175,6 +177,10 @@ const ProjectViewFlipLayer = ({ rootRef, dashboardConfig }) => {
   const expandToWorkspace = useCallback(
     subject => {
       if (!subject) return;
+      if (isDistBuild()) {
+        navigate(distLineageHref(subject));
+        return;
+      }
       navigate(`/workspace?edit=${subject.type}:${subject.name}&lens=lineage`);
     },
     [navigate]

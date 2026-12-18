@@ -16,7 +16,10 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import ProjectViewFlipLayer from './ProjectViewFlipLayer';
 import { setWorkspaceTelemetryListener } from '../views/workspace/telemetry';
 
+import { createURLConfig, setGlobalURLConfig } from '../../contexts/URLContext';
+
 const mockNavigate = jest.fn();
+
 jest.mock('react-router-dom', () => ({
   useNavigate: () => mockNavigate,
 }));
@@ -226,6 +229,20 @@ describe('ProjectViewFlipLayer kebab (VIS-788)', () => {
     fireEvent.click(action('flip', 'row.0.item.0'));
     fireEvent.click(screen.getByTestId('view-flip-card-row.0.item.0-expand'));
     expect(mockNavigate).toHaveBeenCalledWith('/workspace?edit=chart:rev_chart&lens=lineage');
+  });
+
+  test('Expand in a dist bundle opens the dist lineage page scoped to the item', () => {
+    setGlobalURLConfig(createURLConfig({ environment: 'dist' }));
+    try {
+      render(<Host />);
+      hover('r0i0');
+      openMenu('row.0.item.0');
+      fireEvent.click(action('flip', 'row.0.item.0'));
+      fireEvent.click(screen.getByTestId('view-flip-card-row.0.item.0-expand'));
+      expect(mockNavigate).toHaveBeenCalledWith('/-/lineage?selector=%2Brev_chart%2B');
+    } finally {
+      setGlobalURLConfig(createURLConfig({ environment: 'server' }));
+    }
   });
 
   test('honors prefers-reduced-motion — no transition utility on the kebab', () => {

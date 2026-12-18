@@ -81,7 +81,7 @@ describe('URLConfig.getUrl — dist environment', () => {
     // of *unknown* in dist — the difference between "not available in 'dist'"
     // and a confusing "Unknown URL key", and one fewer list to keep in sync.
     const serverConfig = createURLConfig({ environment: 'server' });
-    const serverKeys = ['projectRun', 'runLogs', 'expressionsTranslate', 'sourcesList'];
+    const serverKeys = ['projectRun', 'runLogs', 'expressionsTranslate', 'sourceDetail'];
     for (const key of serverKeys) {
       expect(serverConfig.isAvailable(key)).toBe(true);
       expect(config.isAvailable(key)).toBe(false);
@@ -276,5 +276,33 @@ describe('model jobs in a dist build', () => {
     const config = createURLConfig({ environment: 'server' });
 
     expect(config.getUrl('modelJobsQuery')).toBe('/api/model-jobs/');
+  });
+});
+
+describe('lineage lists in a dist build', () => {
+  const { createURLConfig } = require('./urls');
+  const lineageLists = [
+    'sources',
+    'models',
+    'dimensions',
+    'metrics',
+    'relations',
+    'insights',
+    'charts',
+    'tables',
+    'markdowns',
+    'inputs',
+  ];
+
+  it.each(lineageLists)('%s reads its packaged list under the deployment root', type => {
+    const config = createURLConfig({ environment: 'dist', deploymentRoot: '/path/sub' });
+
+    expect(config.getUrl(`${type}List`)).toBe(`/path/sub/data/lists/${type}.json`);
+  });
+
+  it('keeps the insight definitions apart from the insight run artifacts', () => {
+    const config = createURLConfig({ environment: 'dist' });
+
+    expect(config.getUrl('insightsList')).not.toBe(config.getUrl('insightJobsQuery'));
   });
 });

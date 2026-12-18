@@ -6,6 +6,7 @@ import Project from './components/project/Project';
 import BreadcrumbLink from './components/common/BreadcrumbLink';
 import ErrorPage from './components/common/ErrorPage';
 import DistHome from './components/DistHome';
+import DistLineage, { DIST_LINEAGE_PATH } from './components/DistLineage';
 import { loadError } from './loaders/error';
 import logo from './images/logo.png';
 import { createURLConfig, setGlobalURLConfig } from './contexts/URLContext';
@@ -34,6 +35,14 @@ const DistRouter = createBrowserRouter(
         ),
       }}
     >
+      <Route
+        path={DIST_LINEAGE_PATH}
+        element={<DistLineage />}
+        errorElement={<ErrorPage />}
+        handle={{
+          crumb: () => <BreadcrumbLink to={DIST_LINEAGE_PATH}>Lineage</BreadcrumbLink>,
+        }}
+      />
       <Route
         path="/"
         element={<Project />}

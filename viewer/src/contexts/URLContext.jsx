@@ -47,6 +47,10 @@ export function isAvailable(key) {
   return globalURLConfig.isAvailable(key);
 }
 
+export function isDistBuild() {
+  return globalURLConfig?.environment === 'dist';
+}
+
 /**
  * Provider component for URL configuration
  * @param {object} props
