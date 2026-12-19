@@ -138,9 +138,8 @@ const Workspace = () => {
     return () => registerWorkspaceUrlNavigate(null);
   }, [navigate, workspaceUrlBase, registerWorkspaceUrlNavigate, registerWorkspaceUrlBase]);
 
-  // #6: persist the OPEN-TAB SET, the active VIEW, and the active TAB across a
-  // refresh or a trip through the top nav. Keyed per project so projects don't
-  // share strips.
+  // sessionStorage, not localStorage: the strip survives a refresh but a new
+  // browser tab (each `visivo serve` opens one) starts empty.
   const tabsStorageKey = project ? `visivo.workspace.tabs.${projectName}` : null;
   const tabsRestored = useRef(false);
   const activateWorkspaceView = useStore(s => s.activateWorkspaceView);
@@ -152,7 +151,7 @@ const Workspace = () => {
     if (!project || tabsRestored.current || !tabsStorageKey) return;
     tabsRestored.current = true;
     try {
-      const saved = JSON.parse(localStorage.getItem(tabsStorageKey) || 'null');
+      const saved = JSON.parse(sessionStorage.getItem(tabsStorageKey) || 'null');
       // Back-compat: a pre-Phase-0 session persisted a bare tab array; the
       // current shape wraps it alongside the active view and tab.
       const savedTabs = Array.isArray(saved) ? saved : Array.isArray(saved?.tabs) ? saved.tabs : null;
@@ -227,7 +226,7 @@ const Workspace = () => {
         // The bare `/workspace` root is BOTH the project view's real home AND
         // the "no specific target" fallback — `workspaceTargetFromUrl` can't
         // tell them apart (see workspaceUrl.js). On the FIRST sync only (page
-        // load / reload), prefer whatever the localStorage restore above
+        // load / reload), prefer whatever the session restore above
         // already put in the store, so a reload while parked on Semantic
         // Layer/Explorer doesn't always bounce back to Project. Any LATER
         // bare-root navigation (e.g. clicking "Project" in the switcher, which
@@ -266,7 +265,7 @@ const Workspace = () => {
   useEffect(() => {
     if (!tabsStorageKey || !tabsRestored.current) return;
     try {
-      localStorage.setItem(
+      sessionStorage.setItem(
         tabsStorageKey,
         JSON.stringify({
           tabs: workspaceTabs.map(t => ({ id: t.id, type: t.type, name: t.name })),
