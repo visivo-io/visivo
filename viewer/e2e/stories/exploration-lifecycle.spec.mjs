@@ -445,7 +445,7 @@ test.describe('Exploration lifecycle (Explore 2.0 Phase 2)', () => {
 
   // e2e-gap-review.md #21 [MEDIUM·PARTIAL]: reloading at a BARE view URL
   // (e.g. /workspace/semantic-layer) while a document tab sits parked behind
-  // it in restored localStorage is never exercised — view-switcher.spec.mjs's
+  // it in restored sessionStorage is never exercised — view-switcher.spec.mjs's
   // own bare-URL-reload test opens zero tabs first, and this file's other
   // reload test always reloads with the exploration tab itself ACTIVE. This
   // drives the three-way race directly: the parked view must render from the
@@ -491,7 +491,7 @@ test.describe('Exploration lifecycle (Explore 2.0 Phase 2)', () => {
       'true'
     );
 
-    // The parked tab survived the reload (restored from localStorage) with
+    // The parked tab survived the reload (restored from sessionStorage) with
     // its persisted content intact.
     const parkedTab = page.getByTestId(`workspace-tab-exploration:${id}`);
     await expect(parkedTab).toBeVisible({ timeout: 10000 });
