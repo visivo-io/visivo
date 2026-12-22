@@ -1,5 +1,5 @@
 /**
- * higherLevelViews — the workspace's three DESTINATIONS registry (D1,
+ * higherLevelViews — the workspace's four DESTINATIONS registry (D1,
  * Explore 2.0 Phase 0).
  */
 import {
@@ -12,8 +12,13 @@ import {
 import { getTypeByValue } from '../common/objectTypeConfigs';
 
 describe('HIGHER_LEVEL_VIEWS', () => {
-  test('has exactly three destinations, in the fixed UX order (Project, Semantic Layer, Explorer)', () => {
-    expect(HIGHER_LEVEL_VIEWS.map(v => v.key)).toEqual(['project', 'semantic-layer', 'explorer']);
+  test('has exactly four destinations, in the fixed UX order (Project, Semantic Layer, Explorer, Runs)', () => {
+    expect(HIGHER_LEVEL_VIEWS.map(v => v.key)).toEqual([
+      'project',
+      'semantic-layer',
+      'explorer',
+      'runs',
+    ]);
   });
 
   test('every descriptor has a HomePane component, a scope, and a urlPath', () => {
@@ -67,10 +72,11 @@ describe('getViewDescriptor', () => {
 });
 
 describe('isWorkspaceView', () => {
-  test('true for the three destinations, false for document types', () => {
+  test('true for the four destinations, false for document types', () => {
     expect(isWorkspaceView('project')).toBe(true);
     expect(isWorkspaceView('semantic-layer')).toBe(true);
     expect(isWorkspaceView('explorer')).toBe(true);
+    expect(isWorkspaceView('runs')).toBe(true);
     expect(isWorkspaceView('chart')).toBe(false);
     expect(isWorkspaceView('dashboard')).toBe(false);
     expect(isWorkspaceView(undefined)).toBe(false);

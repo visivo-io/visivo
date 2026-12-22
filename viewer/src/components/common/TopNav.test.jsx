@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { futureFlags } from '../../router-config';
 import { useMediaQuery } from '@mui/material';
@@ -24,64 +24,129 @@ describe('TopNav', () => {
     useMediaQuery.mockImplementation(() => false);
   });
 
-  it('renders the intra-project tools (Workspace subsumes Editor + Lineage + Explorer)', () => {
-    renderNav();
-    ['Workspace', 'Agent', 'Runs', 'Dashboards'].forEach(label => {
-      expect(screen.getByTitle(label)).toBeInTheDocument();
+  describe('View | Edit', () => {
+    it('replaces the four tool icons with two modes', () => {
+      renderNav();
+      const modes = within(screen.getByRole('group', { name: 'Mode' })).getAllByRole('link');
+      expect(modes.map(mode => mode.textContent)).toEqual(['View', 'Edit']);
+      ['Workspace', 'Runs', 'Dashboards'].forEach(label =>
+        expect(screen.queryByTitle(label)).not.toBeInTheDocument()
+      );
     });
-    // The legacy Editor / Lineage tools AND the Explorer are gone from the top
-    // nav — all folded into Workspace (the Explorer is a Workspace view now,
-    // reached from the shell's own view switcher).
-    expect(screen.queryByTitle('Editor')).not.toBeInTheDocument();
-    expect(screen.queryByTitle('Lineage')).not.toBeInTheDocument();
-    expect(screen.queryByTitle('Explorer')).not.toBeInTheDocument();
+
+    it.each([
+      ['/workspace', 'Edit'],
+      ['/workspace/exploration/exp_a1b2c3', 'Edit'],
+      ['/workspace/runs', 'Edit'],
+      ['/workspace?edit=chart:revenue', 'Edit'],
+      ['/project', 'View'],
+      ['/project/Sales', 'View'],
+    ])('%s is in %s', (path, label) => {
+      renderNav({}, [path]);
+      const current = within(screen.getByTestId('mode-switch'))
+        .getAllByRole('link')
+        .filter(mode => mode.getAttribute('aria-current') === 'page');
+      expect(current.map(mode => mode.textContent)).toEqual([label]);
+    });
+
+    it('keeps you on the dashboard you are looking at', () => {
+      renderNav({}, ['/project/Sales']);
+      expect(screen.getByRole('link', { name: 'Edit' })).toHaveAttribute(
+        'href',
+        '/workspace/dashboard/Sales'
+      );
+    });
+
+    it('lets the host act on Edit instead of linking', () => {
+      const onClick = jest.fn();
+      renderNav({
+        modes: [
+          { id: 'view', label: 'View', to: '/x' },
+          { id: 'edit', label: 'Edit', onClick },
+        ],
+        activeMode: 'view',
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+      expect(onClick).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not act twice while the host is busy', () => {
+      const onClick = jest.fn();
+      renderNav({
+        modes: [
+          { id: 'view', label: 'View', to: '/x' },
+          { id: 'edit', label: 'Edit', onClick, disabled: true },
+        ],
+        activeMode: 'view',
+      });
+      expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
+    });
+
+    it('draws no control for one mode, and keeps the project segment', () => {
+      renderNav({
+        modes: [{ id: 'view', label: 'View', to: '/x' }],
+        activeMode: 'view',
+        currentProject: { id: 'p', name: 'Alpha' },
+      });
+      expect(screen.queryByTestId('mode-switch')).not.toBeInTheDocument();
+      expect(screen.getByText('Alpha')).toBeInTheDocument();
+    });
   });
 
-  it('puts Agent second, beside Workspace', () => {
-    // Asking the agent for a change is another way of doing what Workspace
-    // does by hand, and both produce the same drafts. Runs and Dashboards are
-    // what you look at afterwards.
-    renderNav();
+  describe('Agent button', () => {
+    it('is pressed on an encoded URL, and can run an action where there is no page yet', () => {
+      renderNav({ agent: { to: '/acme/main/my project/agent' } }, ['/acme/main/my%20project/agent']);
+      expect(screen.getByTestId('top-nav-agent')).toHaveAttribute('aria-current', 'page');
+      const onClick = jest.fn();
+      renderNav({ agent: { onClick } });
+      fireEvent.click(screen.getByRole('button', { name: 'Agent' }));
+      expect(onClick).toHaveBeenCalled();
+    });
 
-    const order = screen
-      .getAllByTitle(/^(Workspace|Agent|Runs|Dashboards)$/)
-      .map(tool => tool.getAttribute('title'));
+    it('points at the agent page and is pressed there, with neither mode lit', () => {
+      renderNav({}, ['/agent/c1']);
+      const agent = screen.getByRole('link', { name: 'Agent' });
+      expect(agent).toHaveAttribute('href', '/agent');
+      expect(agent).toHaveAttribute('aria-current', 'page');
+      expect(screen.getByTestId('mode-view')).not.toHaveAttribute('aria-current');
+      expect(screen.getByTestId('mode-edit')).not.toHaveAttribute('aria-current');
+    });
 
-    expect(order).toEqual(['Workspace', 'Agent', 'Runs', 'Dashboards']);
+    it('is not pressed elsewhere', () => {
+      renderNav();
+      expect(screen.getByRole('link', { name: 'Agent' })).not.toHaveAttribute('aria-current');
+    });
+
+    it('is absent when the host passes null', () => {
+      renderNav({ agent: null });
+      expect(screen.queryByRole('link', { name: 'Agent' })).not.toBeInTheDocument();
+    });
   });
 
-  // The Explorer is a Workspace view now (no top-nav tab of its own), so every
-  // `/workspace/...` route — including the Explorer's own
-  // `/workspace/exploration[/:id]` — lights the WORKSPACE pill. Only the ACTIVE
-  // tool renders its label text alongside the icon (`ToolSwitch`'s
-  // `{on && t.label}`), so asserting the label text is visible is the same
-  // signal the component itself uses for "on". The Explorer tab is gone
-  // entirely — its title never renders anywhere in the nav.
-
-  it('the Agent tool points at the agent tab', () => {
-    // The tab is where an external MCP client's work becomes visible, so the
-    // route has to be reachable from the bar rather than only by URL.
-    renderNav();
-
-    expect(screen.getByRole('link', { name: 'Agent' })).toHaveAttribute('href', '/agent');
+  it('puts the project before the branch', () => {
+    renderNav({ currentProject: { id: 'p', name: 'Alpha' } });
+    const project = screen.getByText('Alpha');
+    const branch = screen.getByText('Local');
+    // eslint-disable-next-line no-bitwise
+    expect(project.compareDocumentPosition(branch) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('the Workspace pill is active on a nested exploration-detail route', () => {
-    renderNav({}, ['/workspace/exploration/exp_a1b2c3']);
-    expect(screen.getByText('Workspace')).toBeInTheDocument();
-    expect(screen.queryByTitle('Explorer')).not.toBeInTheDocument();
-  });
-
-  it('the Workspace pill is active on the Explorer home route too', () => {
-    renderNav({}, ['/workspace/exploration']);
-    expect(screen.getByText('Workspace')).toBeInTheDocument();
-    expect(screen.queryByTitle('Explorer')).not.toBeInTheDocument();
-  });
-
-  it('the Workspace pill is active on a plain workspace document route', () => {
-    renderNav({}, ['/workspace?edit=chart:revenue']);
-    expect(screen.getByText('Workspace')).toBeInTheDocument();
-    expect(screen.queryByTitle('Explorer')).not.toBeInTheDocument();
+  it('opens the branch menu for its actions, even with one branch', () => {
+    const onClick = jest.fn();
+    renderNav({
+      branchActions: [
+        { label: 'New branch…', detail: 'From this one', onClick, testId: 'branch-action' },
+        { label: 'Linked repo', href: 'https://example.com/repo', testId: 'repo-link' },
+      ],
+    });
+    fireEvent.click(screen.getByText('Local'));
+    expect(screen.getByRole('link', { name: 'Linked repo' })).toHaveAttribute(
+      'href',
+      'https://example.com/repo'
+    );
+    fireEvent.click(screen.getByTestId('branch-action'));
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('branch-action')).not.toBeInTheDocument();
   });
 
   it('defaults to the single Local branch (the viewer has no real branches)', () => {
@@ -105,7 +170,7 @@ describe('TopNav', () => {
       { id: 'local', name: 'Local', color: '#6b7280', desc: 'serve', isDefault: true, flag: 'Default' },
       { id: 'prod', name: 'Prod', color: '#16a34a', desc: 'production' },
     ];
-    renderNav({ tools: [], branches, currentBranch: branches[0] });
+    renderNav({ modes: [], branches, currentBranch: branches[0] });
     expect(screen.getByRole('button', { name: 'Local' })).not.toHaveAttribute('title');
   });
 
@@ -214,16 +279,14 @@ describe('TopNav', () => {
     expect(screen.queryByText(/PROJECT HISTORY/i)).not.toBeInTheDocument();
   });
 
-  it('version pill is a plain label for a single deploy, a dropdown for many', () => {
+  it('version pill is absent for a single version, a dropdown for many', () => {
     const proj = { currentProject: { id: 'p', name: 'p' } };
-    // single version → clicking it opens nothing
     const { unmount } = renderNav({
       ...proj,
       versions: [{ id: 'v1', ts: '6/5/2026, 8:00 AM', live: true }],
       currentVersion: { id: 'v1', ts: '6/5/2026, 8:00 AM', live: true },
     });
-    fireEvent.click(screen.getByText('6/5/2026, 8:00 AM'));
-    expect(screen.queryByText(/PROJECT HISTORY/i)).not.toBeInTheDocument();
+    expect(screen.queryByText('6/5/2026, 8:00 AM')).not.toBeInTheDocument();
     unmount();
 
     // multiple versions → clicking opens the history dropdown
@@ -237,6 +300,22 @@ describe('TopNav', () => {
     });
     fireEvent.click(screen.getByText('today'));
     expect(screen.getByText(/PROJECT HISTORY/i)).toBeInTheDocument();
+  });
+
+  it('names the version by number, and dates it in the menu', () => {
+    const versions = [
+      { id: 'v2', number: 2, ts: 'today', live: true },
+      { id: 'v1', number: 1, ts: 'yesterday', live: false },
+    ];
+    renderNav({ versions, currentVersion: versions[0] });
+    fireEvent.click(screen.getByRole('button', { name: 'Version 2' }));
+    expect(screen.getByText('Version 1 · yesterday')).toBeInTheDocument();
+  });
+
+  it('keeps the pill for an old version, even alone', () => {
+    const old = { id: 'v1', number: 1, ts: 'yesterday', live: false };
+    renderNav({ versions: [old], currentVersion: old });
+    expect(screen.getByRole('button', { name: 'Version 1' })).toBeInTheDocument();
   });
 
   describe('versions the plan does not include (VIS-1397)', () => {
@@ -295,36 +374,34 @@ describe('TopNav', () => {
       expect(screen.queryByText(/PROJECT HISTORY/i)).not.toBeInTheDocument();
     });
 
-    it('a count with nowhere to send anyone is not a row', () => {
+    it('a count with nowhere to send anyone shows no pill', () => {
       // Both props or neither: a host that knows versions are withheld but has
-      // no upgrade route would otherwise render a dead row.
+      // no upgrade route would otherwise render a dead pill.
       renderNav({ ...proj, versions: one, currentVersion: one[0], withheldVersions: 4 });
 
-      fireEvent.click(screen.getByText('today'));
-
-      expect(screen.queryByText(/PROJECT HISTORY/i)).not.toBeInTheDocument();
+      expect(screen.queryByText('today')).not.toBeInTheDocument();
     });
 
-    it('local, with nothing withheld, is unchanged', () => {
+    it('one version with nothing withheld shows no pill', () => {
       renderNav({ ...proj, versions: one, currentVersion: one[0] });
 
-      fireEvent.click(screen.getByText('today'));
-
-      expect(screen.queryByText(/PROJECT HISTORY/i)).not.toBeInTheDocument();
+      expect(screen.queryByText('today')).not.toBeInTheDocument();
     });
   });
 
-  it('account variant (no tools, no branches) shows neither tools nor a capsule', () => {
-    renderNav({ tools: [], branches: [] });
-    expect(screen.queryByTitle('Workspace')).not.toBeInTheDocument();
+  it('account variant (no modes, no branches) shows neither modes nor a capsule', () => {
+    renderNav({ modes: [], branches: [] });
+    expect(screen.queryByTestId('mode-switch')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('top-nav-agent')).not.toBeInTheDocument();
     expect(screen.queryByText('Local')).not.toBeInTheDocument();
   });
 
-  it('branch variant (a branch, no tools) shows the branch pill but no tools', () => {
+  it('branch variant (a branch, no modes) shows the branch pill but no modes', () => {
     const branches = [{ id: 'prod', name: 'Production', color: '#16a34a', isDefault: true }];
-    renderNav({ tools: [], branches, currentBranch: branches[0], onAllBranches: () => {} });
+    renderNav({ modes: [], branches, currentBranch: branches[0], onAllBranches: () => {} });
     expect(screen.getByText('Production')).toBeInTheDocument();
-    expect(screen.queryByTitle('Workspace')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mode-switch')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('top-nav-agent')).not.toBeInTheDocument();
   });
 
   it('branch dropdown always shows the search and lists DEFAULT before STARRED', () => {
@@ -448,7 +525,7 @@ describe('TopNav', () => {
   describe('user menu (cloud)', () => {
     // The avatar trigger shows the user's initial; click it to open the menu.
     const openMenu = props => {
-      renderNav({ tools: [], branches: [], user: { name: 'Zoe', email: 'zoe@x.io' }, ...props });
+      renderNav({ modes: [], branches: [], user: { name: 'Zoe', email: 'zoe@x.io' }, ...props });
       fireEvent.click(screen.getByText('Z'));
     };
 
@@ -620,17 +697,28 @@ describe('TopNav', () => {
       const onProjectChange = jest.fn();
       renderNav({ projects, currentProject: projects[0], onProjectChange });
       fireEvent.click(screen.getByText('Alpha'));
-      expect(screen.getByText('PROJECTS')).toBeInTheDocument();
+      expect(screen.getByLabelText('Find a project')).toBeInTheDocument();
       expect(screen.getByText('5')).toBeInTheDocument(); // objs count
       fireEvent.click(screen.getByText('Beta'));
       expect(onProjectChange).toHaveBeenCalledWith(projects[1]);
-      expect(screen.queryByText('PROJECTS')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Find a project')).not.toBeInTheDocument();
+    });
+
+    it('filters projects by name', () => {
+      renderNav({ projects, currentProject: projects[0] });
+      fireEvent.click(screen.getByText('Alpha'));
+      const search = screen.getByLabelText('Find a project');
+      fireEvent.change(search, { target: { value: 'bet' } });
+      expect(screen.getByText('Beta')).toBeInTheDocument();
+      expect(screen.getAllByText('Alpha')).toHaveLength(1); // the bar's own segment
+      fireEvent.change(search, { target: { value: 'zzz' } });
+      expect(screen.getByText(/No project matches/)).toBeInTheDocument();
     });
 
     it('renders a plain (non-dropdown) project segment for a single project', () => {
       renderNav({ projects: [projects[0]], currentProject: projects[0] });
       fireEvent.click(screen.getByText('Alpha'));
-      expect(screen.queryByText('PROJECTS')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Find a project')).not.toBeInTheDocument();
     });
 
     // ux-audit.md "Top-left 'Project' pill appears to do nothing" — a
@@ -731,12 +819,54 @@ describe('TopNav', () => {
       useMediaQuery.mockImplementation(() => true);
     });
 
-    it('still renders the tools, capsule, and user menu', () => {
+    it('is for viewing: the way back to View, the agent icon, and the capsule', () => {
       renderNav();
-      ['Workspace', 'Agent', 'Runs', 'Dashboards'].forEach(label => {
-        expect(screen.getByTitle(label)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'View' })).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Agent' })).not.toHaveTextContent('Agent');
+      expect(screen.getByRole('button', { name: 'Project' })).toHaveAttribute(
+        'title',
+        'Project on Local'
+      );
+    });
+
+    it('shrinks the pill to an icon beside View, and still names the project', () => {
+      renderNav({}, ['/workspace']);
+      const pill = screen.getByRole('button', { name: 'Project' });
+      expect(pill).toHaveAttribute('title', 'Project on Local');
+      expect(pill).not.toHaveTextContent('Project');
+    });
+
+    it('holds projects and branches in one pill', () => {
+      const branches = [
+        { id: 'main', name: 'main', isDefault: true },
+        { id: 'feat', name: 'feat', hasProject: true },
+      ];
+      const projects = [
+        { id: 'a', name: 'Alpha' },
+        { id: 'b', name: 'Beta' },
+      ];
+      const onBranchChange = jest.fn();
+      const onProjectChange = jest.fn();
+      renderNav({
+        branches,
+        currentBranch: branches[0],
+        onBranchChange,
+        projects,
+        currentProject: projects[0],
+        onProjectChange,
       });
-      expect(screen.getByText('Local')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Alpha' }));
+      fireEvent.click(screen.getByText('Beta'));
+      expect(onProjectChange).toHaveBeenCalledWith(projects[1]);
+      fireEvent.click(screen.getByRole('button', { name: 'Alpha' }));
+      fireEvent.click(screen.getByText('feat'));
+      expect(onBranchChange).toHaveBeenCalledWith(branches[1]);
+    });
+
+    it('needs no mode control once you are in View', () => {
+      renderNav({}, ['/project']);
+      expect(screen.queryByTestId('mode-switch')).not.toBeInTheDocument();
     });
 
     it('compacts Commit and Deploy to icon-only buttons', () => {
@@ -753,7 +883,10 @@ describe('TopNav', () => {
     it('compacts the version pill to the date part before the comma', () => {
       renderNav({
         currentProject: { id: 'p', name: 'p' },
-        versions: [{ id: 'v1', ts: '6/5/2026, 8:00 AM', live: true }],
+        versions: [
+          { id: 'v1', ts: '6/5/2026, 8:00 AM', live: true },
+          { id: 'v0', ts: '6/4/2026, 8:00 AM', live: false },
+        ],
         currentVersion: { id: 'v1', ts: '6/5/2026, 8:00 AM', live: true },
       });
       expect(screen.getByText('6/5/2026')).toBeInTheDocument();

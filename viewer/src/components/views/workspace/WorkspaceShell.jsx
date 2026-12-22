@@ -9,6 +9,7 @@ import ExternalEditBanner from './ExternalEditBanner';
 import WorkspaceToast from './WorkspaceToast';
 import useWorkspaceTabShortcuts from './useWorkspaceTabShortcuts';
 import useStore from '../../../stores/store';
+import { getViewDescriptor } from './higherLevelViews';
 
 // 6c-T2 responsive shell (audit shell-ia #8/#10, cold-start #2 — BLOCKER at
 // 1100px). The canvas (SQL editor / results / preview / dashboard canvas)
@@ -78,6 +79,9 @@ const WorkspaceShell = ({ testId = 'workspace-shell' }) => {
   const rightCollapsed = useStore(s => s.workspaceRightCollapsed);
   const leftWidth = useStore(s => s.workspaceLeftWidth);
   const rightWidth = useStore(s => s.workspaceRightWidth);
+  const hidesRightRail = useStore(
+    s => !s.workspaceActiveObject && Boolean(getViewDescriptor(s.workspaceActiveView)?.hidesRightRail)
+  );
   const applyWorkspaceAutoCollapse = useStore(s => s.applyWorkspaceAutoCollapse);
 
   // Tab keyboard shortcuts (VIS-812 / O-3): Cmd/Ctrl+T new tab, Cmd/Ctrl+W
@@ -154,7 +158,7 @@ const WorkspaceShell = ({ testId = 'workspace-shell' }) => {
             <div className="flex min-h-0 flex-1">
               <main
                 className="flex flex-1 flex-col"
-                style={{ minWidth: centerMinWidthCss(rightCollapsed ? RAIL_COLLAPSED_WIDTH : rightWidth) }}
+                style={{ minWidth: centerMinWidthCss(hidesRightRail ? 0 : rightCollapsed ? RAIL_COLLAPSED_WIDTH : rightWidth) }}
                 data-testid="workspace-middle-container"
               >
                 {/* H-2: external-edit warning — top of the canvas area,
@@ -162,14 +166,18 @@ const WorkspaceShell = ({ testId = 'workspace-shell' }) => {
                 <ExternalEditBanner />
                 <MiddlePane />
               </main>
-              <DragHandle side="right" />
-              <div
-                style={{ width: rightCollapsed ? RAIL_COLLAPSED_WIDTH : rightWidth }}
-                className="shrink-0"
-                data-testid="workspace-right-rail-container"
-              >
-                <RightRail />
-              </div>
+              {!hidesRightRail && (
+                <>
+                  <DragHandle side="right" />
+                  <div
+                    style={{ width: rightCollapsed ? RAIL_COLLAPSED_WIDTH : rightWidth }}
+                    className="shrink-0"
+                    data-testid="workspace-right-rail-container"
+                  >
+                    <RightRail />
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>

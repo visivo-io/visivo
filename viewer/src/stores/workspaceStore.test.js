@@ -2225,7 +2225,7 @@ describe('workspace store slice', () => {
   });
 });
 
-describe('workspace VIEWS — the three destinations (D1, Explore 2.0 Phase 0)', () => {
+describe('workspace VIEWS — the four destinations (D1, Explore 2.0 Phase 0)', () => {
   beforeEach(reset);
 
   test('activateWorkspaceView sets the active view and PARKS any active document tab', () => {

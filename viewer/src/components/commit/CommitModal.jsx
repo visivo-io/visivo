@@ -72,7 +72,7 @@ const CommitModal = () => {
                 an edge case — so say where to go and do something about it. */}
             {(commitAction === 'run_required' || commitAction === 'run_failed') && (
               <span className="block mt-1 text-xs">
-                Open the Runs tab to see what needs building and start a run.
+                Open Runs in the Library to see what needs building and start a run.
               </span>
             )}
           </div>

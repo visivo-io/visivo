@@ -762,7 +762,7 @@ describe('Chart — missing and empty data (VIS-1544)', () => {
     expect(notice).not.toHaveTextContent('LINE 1');
     expect(screen.getByRole('link', { name: 'Open the Runs page' })).toHaveAttribute(
       'href',
-      '/runs'
+      '/workspace/runs'
     );
   });
 

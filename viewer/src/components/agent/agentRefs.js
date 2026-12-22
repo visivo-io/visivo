@@ -17,7 +17,7 @@ export function parseRef(href) {
 
 /** Where a reference opens: a run's row on the runs page, an object's editor. */
 export function refPath(ref) {
-  if (ref.type === 'run') return `/runs?run=${encodeURIComponent(ref.name)}`;
+  if (ref.type === 'run') return `/workspace/runs?run=${encodeURIComponent(ref.name)}`;
   return `/workspace?edit=${encodeURIComponent(`${ref.type}:${ref.name}`)}`;
 }
 

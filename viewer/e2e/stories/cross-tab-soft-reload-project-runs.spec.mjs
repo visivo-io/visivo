@@ -1,25 +1,14 @@
 /**
- * Story: Commit-broadcast reload symmetry across /workspace, /project, and
- * /runs (Explore 2.0 e2e-gap-review.md D7 — "VIS-1087's remaining half").
+ * Story: a commit reloads no open tab.
  *
- * `commit_views.py`'s `commit_changes()` calls
- * `hot_reload_server.socketio.emit('reload')` — an UNSCOPED broadcast to
- * every connected socket (unchanged by this fix; see hot_reload_server.py).
- * The injected `/hot-reload.js` (baked into every served index.html) only
- * skips the hard `window.location.reload()` when
- * `window.__VISIVO_SOFT_RELOAD__` is true, and that flag is set by
- * `useProjectChangeListener()` (viewer/src/components/views/workspace/
- * useProjectChangeListener.js). Before this fix, ONLY `Workspace.jsx` ever
- * called that hook — so `/project` (Project.jsx) and `/runs` (RunsView.jsx),
- * which mount OUTSIDE the Workspace shell (LocalRouter.jsx), hard-reloaded on
- * every commit fired from any `/workspace/...` tab. The fix mounts the SAME
- * hook in `Project.jsx`/`RunsView.jsx` too — mechanical, behavior-preserving,
- * does not retire or fold `/project` into the Workspace (03-delivery-plan.md's
- * "Resolved questions" §1 keeps it the separate "consumer surface").
+ * `commit_changes()` broadcasts `reload` to every socket. The injected
+ * `/hot-reload.js` skips the hard reload when `window.__VISIVO_SOFT_RELOAD__` is
+ * true, which `useProjectChangeListener()` sets in the Workspace (Runs included)
+ * and on `/project`.
  *
- * This story proves the asymmetry is GONE: all three routes set the
+ * This story proves it for three tabs: all three routes set the
  * soft-reload flag, and a real commit fired from `/workspace` never hard-
- * reloads a `/project` or `/runs` tab (asserted via a `window`-scoped marker
+ * reloads a `/project` or `/workspace/runs` tab (asserted via a `window`-scoped marker
  * that only a hard `window.location.reload()` would wipe).
  *
  * Mutates test-projects/integration/project.visivo.yml via a REAL commit —
@@ -181,11 +170,10 @@ test.describe('Commit-broadcast reload symmetry across /workspace, /project, /ru
     await pageProject.goto(`${BASE}/project`);
     await pageProject.waitForLoadState('networkidle');
 
-    await pageRuns.goto(`${BASE}/runs`);
+    await pageRuns.goto(`${BASE}/workspace/runs`);
     await pageRuns.waitForLoadState('networkidle');
 
-    // Precondition (the fix itself): before D7, only /workspace ever set
-    // this flag — /project and /runs never did.
+    // Precondition : every tab holds the flag.
     await expect.poll(() => softReloadFlagIsSet(pageWorkspace), { timeout: WAIT }).toBe(true);
     await expect.poll(() => softReloadFlagIsSet(pageProject), { timeout: WAIT }).toBe(true);
     await expect.poll(() => softReloadFlagIsSet(pageRuns), { timeout: WAIT }).toBe(true);

@@ -7,38 +7,34 @@
  * that case; this gives users a one-click way back into the flow.
  */
 import { test, expect } from '@playwright/test';
+import { readOnboarding, seedOnboarding } from '../helpers/onboarding.mjs';
 
 const BASE = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3001';
 
 async function gotoCoachOnDeployFromOffRoute(page) {
   // Pre-set state so deploy is the only incomplete row, then land on
-  // a route (Runs) that's not the Workspace — the chip should appear.
-  await page.goto(`${BASE}/runs`);
-  await page.evaluate(() => {
-    window.localStorage.setItem(
-      'visivo.onboarding.v1',
-      JSON.stringify({
-        completed_at: '2026-01-01T00:00:00.000Z',
-        role: 'analytics_engineer',
-        path: 'data',
-        source_connected: true,
-        visited_project_route: '2026-01-01',
-        cloud_connected: true,
-        checklist_dismissed: false,
-        checklist_checked: [
-          'connect_source',
-          'build_model',
-          'create_insight',
-          'build_dashboard',
-          'view_project',
-          'connect_cloud',
-          'define_metric',
-        ],
-        coach_dismissed: [],
-      })
-    );
+  // a route (View) that's not the Workspace — the chip should appear.
+  await page.goto(`${BASE}/project`);
+  await seedOnboarding(page, {
+    completed_at: '2026-01-01T00:00:00.000Z',
+    role: 'analytics_engineer',
+    path: 'data',
+    source_connected: true,
+    visited_project_route: '2026-01-01',
+    cloud_connected: true,
+    checklist_dismissed: false,
+    checklist_checked: [
+      'connect_source',
+      'build_model',
+      'create_insight',
+      'build_dashboard',
+      'view_project',
+      'connect_cloud',
+      'define_metric',
+    ],
+    coach_dismissed: [],
   });
-  await page.goto(`${BASE}/runs`);
+  await page.goto(`${BASE}/project`);
   await page.waitForSelector('[data-testid="onboarding-coach-chip"]', { timeout: 10000 });
 }
 
@@ -62,11 +58,7 @@ test.describe('OnboardingCoach — off-route chip', () => {
 
   test('chip is hidden once the user dismisses the item', async ({ page }) => {
     await gotoCoachOnDeployFromOffRoute(page);
-    await page.evaluate(() => {
-      const ps = JSON.parse(window.localStorage.getItem('visivo.onboarding.v1') || '{}');
-      ps.coach_dismissed = ['deploy'];
-      window.localStorage.setItem('visivo.onboarding.v1', JSON.stringify(ps));
-    });
+    await seedOnboarding(page, { ...(await readOnboarding(page)), coach_dismissed: ['deploy'] });
     await page.reload();
     await page.waitForLoadState('networkidle');
     await expect(page.getByTestId('onboarding-coach-chip')).toHaveCount(0);
