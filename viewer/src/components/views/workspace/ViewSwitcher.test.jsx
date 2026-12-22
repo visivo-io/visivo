@@ -3,7 +3,7 @@
  *
  * The destination switcher pinned atop the LeftRail — replaces the old
  * `library-surface-*` buttons (previously tested in `library/Library.test.jsx`).
- * Covers: three rows in registry order, the active indicator (only lit while
+ * Covers: four rows in registry order, the active indicator (only lit while
  * NO document tab owns the center — 01-ux-spec.md §1), click routing through
  * `openWorkspaceView`, and the collapsed icon-strip variant.
  */
@@ -25,7 +25,7 @@ const seed = (extra = {}) => {
 };
 
 describe('ViewSwitcher (expanded)', () => {
-  test('renders the three destinations in registry order with icon + label', () => {
+  test('renders the four destinations in registry order with icon + label', () => {
     seed();
     render(<ViewSwitcher />);
     const nav = screen.getByTestId('workspace-view-switcher');
@@ -34,15 +34,27 @@ describe('ViewSwitcher (expanded)', () => {
       screen.getByTestId('workspace-view-switcher-project'),
       screen.getByTestId('workspace-view-switcher-semantic-layer'),
       screen.getByTestId('workspace-view-switcher-explorer'),
+      screen.getByTestId('workspace-view-switcher-runs'),
     ];
     expect(buttons[0]).toHaveTextContent('Project');
     expect(buttons[1]).toHaveTextContent('Semantic Layer');
     expect(buttons[2]).toHaveTextContent('Explorer');
-    // DOM order matches the registry (Project, Semantic Layer, Explorer).
+    expect(buttons[3]).toHaveTextContent('Runs');
+    // DOM order matches the registry (Project, Semantic Layer, Explorer, Runs).
     const rendered = within(nav).getAllByRole('button');
     expect(rendered[0]).toBe(buttons[0]);
     expect(rendered[1]).toBe(buttons[1]);
     expect(rendered[2]).toBe(buttons[2]);
+    expect(rendered[3]).toBe(buttons[3]);
+  });
+
+  test.each([false, true])('Runs shows changes nobody has run (collapsed: %s)', collapsed => {
+    seed({ stagedCount: 2, latestRun: null });
+    render(<ViewSwitcher collapsed={collapsed} />);
+    const row = screen.getByTestId('workspace-view-switcher-runs');
+    expect(within(row).getByTestId('runs-tool-staged-dot')).toBeInTheDocument();
+    act(() => useStore.setState({ stagedCount: 0 }));
+    expect(within(row).queryByTestId('runs-tool-staged-dot')).not.toBeInTheDocument();
   });
 
   test('the active view carries the active indicator when no document tab is focused', () => {

@@ -9,7 +9,7 @@ import BreadcrumbLink from './components/common/BreadcrumbLink';
 import ErrorPage from './components/common/ErrorPage';
 import Onboarding from './components/onboarding/Onboarding';
 import Workspace from './components/views/workspace/Workspace';
-import RunsView from './components/RunsView';
+import RunsRedirect from './components/RunsRedirect';
 import AgentView from './components/AgentView';
 import { createURLConfig, setGlobalURLConfig } from './contexts/URLContext';
 import useStore from './stores/store';
@@ -131,6 +131,15 @@ const LocalRouter = createBrowserRouter(
             crumb: () => <BreadcrumbLink to="/workspace/exploration">Explorer</BreadcrumbLink>,
           }}
         />
+        <Route
+          id="workspace-runs"
+          path="/workspace/runs"
+          element={<Workspace />}
+          loader={loadProject}
+          handle={{
+            crumb: () => <BreadcrumbLink to="/workspace/runs">Runs</BreadcrumbLink>,
+          }}
+        />
         {/* Explore 2.0 Phase 2: a single exploration's document-instance path
             (like /workspace/dashboard/:dashboardName). `:id` is the
             exploration's stable backend id, not its display name. */}
@@ -187,14 +196,7 @@ const LocalRouter = createBrowserRouter(
           path="/explorer"
           element={<Navigate to="/workspace/exploration" replace />}
         />
-        <Route
-          id="runs"
-          path="/runs"
-          element={<RunsView />}
-          handle={{
-            crumb: () => <BreadcrumbLink to="/runs">Runs</BreadcrumbLink>,
-          }}
-        />
+        <Route id="runs" path="/runs" element={<RunsRedirect />} />
         <Route
           id="agent"
           path="/agent/:conversationId?"

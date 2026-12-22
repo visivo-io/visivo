@@ -2,14 +2,21 @@ import React from 'react';
 import useStore from '../../../stores/store';
 import { HIGHER_LEVEL_VIEWS } from './higherLevelViews';
 import { getTypeIcon, getTypeColors } from '../common/objectTypeConfigs';
+import RunsToolIcon from '../../common/RunsToolIcon';
 import { emitWorkspaceEvent } from './telemetry';
+
+const ViewIcon = ({ viewKey, size }) => {
+  if (viewKey === 'runs') return <RunsToolIcon size={size} />;
+  const Icon = getTypeIcon(viewKey);
+  return Icon ? <Icon aria-hidden="true" style={{ fontSize: size }} className="shrink-0" /> : null;
+};
 
 /**
  * ViewSwitcher — the workspace's DESTINATION switcher (D1, Explore 2.0 Phase
  * 0), pinned atop the LeftRail (01-ux-spec.md §1), replacing the Library's old
  * "surface buttons" row (`library-surface-project/explorer/semantic-layer`).
  *
- * Three rows: Project · Semantic Layer · Explorer — icon + label + active
+ * Four rows: Project · Semantic Layer · Explorer · Runs — icon + label + active
  * indicator, sourced from `higherLevelViews.js` (icon/color resolve through
  * `objectTypeConfigs.js`, matching every other type-driven surface). Renders a
  * compact icon strip when the Library itself is collapsed (`collapsed` prop),
@@ -45,7 +52,6 @@ const ViewSwitcher = ({ collapsed = false }) => {
         className="flex flex-col items-center gap-1 border-b border-gray-200 py-2"
       >
         {HIGHER_LEVEL_VIEWS.map(view => {
-          const Icon = getTypeIcon(view.key);
           const colors = getTypeColors(view.key);
           const active = showActive && activeView === view.key;
           return (
@@ -65,7 +71,7 @@ const ViewSwitcher = ({ collapsed = false }) => {
                   : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900',
               ].join(' ')}
             >
-              {Icon && <Icon aria-hidden="true" style={{ fontSize: 18 }} />}
+              <ViewIcon viewKey={view.key} size={18} />
             </button>
           );
         })}
@@ -81,7 +87,6 @@ const ViewSwitcher = ({ collapsed = false }) => {
       className="flex shrink-0 flex-col gap-0.5 border-b border-gray-200 px-2 py-2"
     >
       {HIGHER_LEVEL_VIEWS.map(view => {
-        const Icon = getTypeIcon(view.key);
         const colors = getTypeColors(view.key);
         const active = showActive && activeView === view.key;
         return (
@@ -100,7 +105,7 @@ const ViewSwitcher = ({ collapsed = false }) => {
                 : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900',
             ].join(' ')}
           >
-            {Icon && <Icon aria-hidden="true" style={{ fontSize: 15 }} className="shrink-0" />}
+            <ViewIcon viewKey={view.key} size={15} />
             <span className="truncate">{view.label}</span>
           </button>
         );

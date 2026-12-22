@@ -205,7 +205,7 @@ describe('a finished turn with a run', () => {
     expect(screen.getByTestId('agent-embed-run')).toHaveTextContent(/^The run passedOpen run$/);
     expect(within(card).getByRole('link', { name: /Open run/ })).toHaveAttribute(
       'href',
-      expect.stringContaining('/runs?run=r1')
+      expect.stringContaining('/workspace/runs?run=r1')
     );
   });
 

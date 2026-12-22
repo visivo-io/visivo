@@ -1,7 +1,7 @@
 /**
  * workspaceUrl — the workspace view/tab ⇄ URL mapping. Simplified in Explore
  * 2.0 Phase 0 (D1): the URL now resolves to exactly one of two kinds of
- * target — a workspace VIEW (one of the three destinations,
+ * target — a workspace VIEW (one of the four destinations,
  * `higherLevelViews.js`) or a document TAB.
  *
  * Pins both the default root mount (`/workspace`, Studio) and a host prefix

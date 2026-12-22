@@ -12,7 +12,7 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('Dashboard Viewing', () => {
-  test('Step 1: Home page loads with navigation', async ({ page }) => {
+  test('Step 1: The root opens View with navigation', async ({ page }) => {
     const consoleErrors = [];
     page.on('console', msg => {
       if (msg.type() === 'error') consoleErrors.push(msg.text());
@@ -21,17 +21,10 @@ test.describe('Dashboard Viewing', () => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
 
-    // Should show navigation links (Explorer, Workspace, Dashboards)
-    await expect(page.getByText('Explorer').first()).toBeVisible({ timeout: 10000 });
-
-    // Lock down nav hrefs (clean paths, not -new). TopNav and Home cards
-    // both expose these links, so just assert at least one of each is present.
-    // Explore 2.0 Phase 3b cutover: the Explorer link now points straight at
-    // the Workspace shell's own route (`/explorer` still redirects there for
-    // old links, but the live nav never sends anyone through the hop).
-    await expect(page.locator('a[href="/workspace/exploration"]').first()).toBeVisible();
-    await expect(page.locator('a[href="/workspace"]').first()).toBeVisible();
-    await expect(page.locator('a[href="/project"]').first()).toBeVisible();
+    await page.waitForURL('**/project');
+    await expect(page.getByRole('link', { name: 'View' })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('link', { name: 'Edit' })).toHaveAttribute('href', '/workspace');
+    await expect(page.getByTestId('top-nav-agent')).toHaveAttribute('href', '/agent');
 
     const realErrors = consoleErrors.filter(
       e => !e.includes('favicon') && !e.includes('DevTools') && !e.includes('react-cool')

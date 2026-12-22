@@ -2,15 +2,13 @@ import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import logo from '../../images/logo.png';
 import Dropdown from './Dropdown';
-import RunsToolIcon from './RunsToolIcon';
-import { PiRobot } from 'react-icons/pi';
+import { projectModes } from './projectModes';
+import { PiSparkle } from 'react-icons/pi';
 import { FiChevronDown, FiFolder, FiCheck, FiX, FiSearch, FiClock, FiLogOut, FiLayers, FiArrowRight, FiTrash2, FiLock } from 'react-icons/fi';
 import { FaStar, FaRocket } from 'react-icons/fa';
 import { VscGitCommit } from 'react-icons/vsc';
 import { SiGithub } from 'react-icons/si';
 import { MdMenuBook } from 'react-icons/md';
-import { PiPencil } from 'react-icons/pi';
-import { HiTemplate } from 'react-icons/hi';
 import { useMediaQuery, useTheme } from '@mui/material';
 
 // ---- design tokens (verbatim from the "Tabs In Core" handoff) ----
@@ -31,26 +29,14 @@ const LOCAL_STAGE = {
   isDefault: true,
 };
 
-// Intra-project tools. The Workspace subsumes the legacy Editor, Lineage, and
-// Explorer surfaces — `/editor`, `/lineage`, and the Explorer all live inside
-// `/workspace` now (the Explorer is a Workspace view, reached from the shell's
-// own view switcher; `/explorer` and `/workspace/exploration` remain valid
-// routes for old links / onboarding, they just no longer get a top-nav tab).
-// So the top-nav switcher is three: build (Workspace), the local run-on-save
-// history (Runs), and view (Dashboards).
-// `onbTarget` (optional): the onboarding coach's `data-onb-target` anchor id
-// for a tool's nav Link (see `ToolSwitch` below) — B14 part 1, Explore 2.0
-// Phase 2. Only `project` carries one today (`onboardingManifest.js`'s
-// `view_project` item); the others have their own anchors elsewhere.
-const DEFAULT_TOOLS = [
-  { id: 'workspace', label: 'Workspace', to: '/workspace', icon: PiPencil },
-  // Second, beside Workspace: asking the agent for a change is another way of
-  // doing what Workspace does by hand, and both produce the same drafts. Runs
-  // and Dashboards are what you look at afterwards.
-  { id: 'agent', label: 'Agent', to: '/agent', icon: PiRobot },
-  { id: 'runs', label: 'Runs', to: '/runs', icon: RunsToolIcon },
-  { id: 'project', label: 'Dashboards', to: '/project', icon: HiTemplate, onbTarget: 'top-nav-project' },
+// `onbTarget` is the onboarding coach's `data-onb-target` anchor
+// (`onboardingManifest.js`'s `view_project` item).
+const localModes = ({ viewTo, editTo }) => [
+  { id: 'view', label: 'View', to: viewTo, onbTarget: 'top-nav-project' },
+  { id: 'edit', label: 'Edit', to: editTo },
 ];
+
+const LOCAL_AGENT = { to: '/agent' };
 
 /* ---------------------------------------------------------------- menu row */
 function Row({ children, active, onClick, style, ...rest }) {
@@ -111,7 +97,38 @@ function BranchRow({ s, active, onPick }) {
   );
 }
 
-function BranchMenu({ branches, currentBranch, onPick, onAllBranches, close }) {
+function BranchAction({ action, close }) {
+  const { label, detail, icon: Icon, href, onClick, testId } = action;
+  const body = (
+    <>
+      {Icon && <Icon size={15} color="#5a2f45" style={{ flexShrink: 0 }} />}
+      <span style={{ minWidth: 0 }}>
+        <span style={{ display: 'block', color: '#5a2f45', fontWeight: 500 }}>{label}</span>
+        {detail && (
+          <span style={{ display: 'block', fontSize: 11.5, color: '#6b7280', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {detail}
+          </span>
+        )}
+      </span>
+    </>
+  );
+  const style = {
+    display: 'flex', alignItems: 'center', gap: 9, width: '100%', padding: '10px 13px', textAlign: 'left',
+    background: 'transparent', border: 'none', borderTop: '1px solid #f3f4f6', cursor: 'pointer',
+    fontSize: 12.5, textDecoration: 'none',
+  };
+  return href ? (
+    <a href={href} target="_blank" rel="noreferrer" onClick={close} data-testid={testId} style={style}>
+      {body}
+    </a>
+  ) : (
+    <button type="button" onClick={() => { onClick(); close(); }} data-testid={testId} style={style}>
+      {body}
+    </button>
+  );
+}
+
+function BranchMenu({ branches, currentBranch, onPick, onAllBranches, actions = [], close }) {
   const [q, setQ] = React.useState('');
   const def = branches.filter(s => s.isDefault);
   // The default has its own section, and starring it is the ordinary thing to
@@ -166,6 +183,7 @@ function BranchMenu({ branches, currentBranch, onPick, onAllBranches, close }) {
             : <div style={{ padding: 12, fontSize: 12.5, color: '#9ca3af' }}>No branch matches “{q}”.</div>}
         </div>
       )}
+      {actions.map(action => <BranchAction key={action.label} action={action} close={close} />)}
       {onAllBranches && (
         <div
           onClick={() => {
@@ -184,22 +202,41 @@ function BranchMenu({ branches, currentBranch, onPick, onAllBranches, close }) {
 
 /* ------------------------------------------------ PROJECT dropdown (list) */
 function ProjectMenu({ projects, currentProject, onPick, close }) {
+  const [q, setQ] = React.useState('');
+  const shown = projects.filter(p => (p.name || p.id).toLowerCase().includes(q.trim().toLowerCase()));
   return (
-    <div style={{ padding: 6 }}>
-      <div style={{ padding: '6px 8px 5px', fontSize: 10, fontWeight: 700, letterSpacing: '.07em', color: '#9ca3af' }}>PROJECTS</div>
-      {projects.map(p => (
-        <Row
-          key={p.id}
-          active={p.id === currentProject.id}
-          onClick={() => { onPick(p); close(); }}
-          style={{ borderRadius: 6 }}
-        >
-          <FiFolder size={16} color="#6b7280" />
-          <span style={{ flex: 1, fontWeight: p.id === currentProject.id ? 600 : 400 }}>{p.name || p.id}</span>
-          {p.objs != null && <span style={{ fontSize: 11, color: '#9ca3af' }}>{p.objs}</span>}
-          {p.id === currentProject.id && <FiCheck size={15} color="#5a2f45" />}
-        </Row>
-      ))}
+    <div>
+      <div style={{ padding: '10px 12px 6px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, border: '1px solid #d1d5db', borderRadius: 6, padding: '7px 10px' }}>
+          <FiSearch size={14} color="#9ca3af" />
+          <input
+            autoFocus
+            value={q}
+            onChange={e => setQ(e.target.value)}
+            placeholder="Find a project…"
+            aria-label="Find a project"
+            style={{ border: 'none', outline: 'none', fontSize: 13, width: '100%', color: '#111827', background: 'transparent' }}
+          />
+        </div>
+      </div>
+      <div style={{ maxHeight: 320, overflowY: 'auto', padding: '0 6px 6px' }}>
+        {shown.map(p => (
+          <Row
+            key={p.id}
+            active={p.id === currentProject.id}
+            onClick={() => { onPick(p); close(); }}
+            style={{ borderRadius: 6 }}
+          >
+            <FiFolder size={16} color="#6b7280" />
+            <span style={{ flex: 1, fontWeight: p.id === currentProject.id ? 600 : 400 }}>{p.name || p.id}</span>
+            {p.objs != null && <span style={{ fontSize: 11, color: '#9ca3af' }}>{p.objs}</span>}
+            {p.id === currentProject.id && <FiCheck size={15} color="#5a2f45" />}
+          </Row>
+        ))}
+        {shown.length === 0 && (
+          <div style={{ padding: 12, fontSize: 12.5, color: '#9ca3af' }}>No project matches “{q.trim()}”.</div>
+        )}
+      </div>
     </div>
   );
 }
@@ -216,7 +253,7 @@ function VersionMenu({ versions, currentVersion, onPick, close, withheldVersions
           <span style={{ width: 7, height: 7, borderRadius: 99, background: v.live ? SUCCESS : '#d1d5db', flexShrink: 0 }} />
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 12.5 }}>
-              {v.ts}
+              {v.number ? `Version ${v.number} · ${v.ts}` : v.ts}
               {v.live && <span style={{ marginLeft: 7, fontSize: 10, fontWeight: 700, color: SUCCESS }}>LIVE</span>}
             </div>
             {(v.msg || v.who) && <div style={{ fontSize: 11.5, color: '#6b7280' }}>{[v.msg, v.who].filter(Boolean).join(' · ')}</div>}
@@ -250,14 +287,14 @@ function VersionMenu({ versions, currentVersion, onPick, close, withheldVersions
   );
 }
 
-/* --------------------------------- the capsule: branch + project segments */
-function Capsule({ branches, currentBranch, onBranchChange, onAllBranches, projects, currentProject, onProjectChange, narrow, showProject }) {
+/* --------------------------------- the capsule: project + branch segments */
+function Capsule({ branches, currentBranch, onBranchChange, onAllBranches, branchActions, projects, currentProject, onProjectChange, narrow, showProject, phone, tight }) {
   // Defensive: the bar only mounts the capsule when a branch exists, but never
   // crash if rendered without one (account bar / a stale vendored copy).
   if (!currentBranch) return null;
   // The branch segment opens a menu to switch branches or jump to "All branches";
   // with a single branch and no onAllBranches (local) it's a plain label.
-  const branchOpens = branches.length > 1 || Boolean(onAllBranches);
+  const branchOpens = branches.length > 1 || Boolean(onAllBranches) || branchActions.length > 0;
   const multiProject = projects.length > 1;
   const branchBtn = (
     <button
@@ -270,8 +307,7 @@ function Capsule({ branches, currentBranch, onBranchChange, onAllBranches, proje
       style={{
         display: 'flex', alignItems: 'center', gap: 7, background: currentBranch.color, color: '#fff',
         border: 'none', cursor: branchOpens ? 'pointer' : 'default', padding: '7px 12px', fontSize: 12.5,
-        fontWeight: 700, whiteSpace: 'nowrap', borderTopLeftRadius: 99, borderBottomLeftRadius: 99,
-        ...(showProject ? {} : { borderTopRightRadius: 99, borderBottomRightRadius: 99 }),
+        fontWeight: 700, whiteSpace: 'nowrap', borderRadius: showProject ? '0 99px 99px 0' : 99,
       }}
     >
       <span style={{ width: 7, height: 7, borderRadius: 99, background: 'rgba(255,255,255,.92)' }} />
@@ -279,6 +315,51 @@ function Capsule({ branches, currentBranch, onBranchChange, onAllBranches, proje
       {branchOpens && <FiChevronDown size={13} />}
     </button>
   );
+  if (phone && showProject) {
+    const opens = multiProject || branchOpens;
+    const pill = (
+      <button
+        title={`${currentProject.name || currentProject.id} on ${currentBranch.name}`}
+        aria-label={currentProject.name || currentProject.id}
+        style={{
+          display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(255,255,255,.06)', color: '#fff',
+          border: `1px solid ${HAIR}`, borderRadius: 99, padding: '7px 12px', fontSize: 13, fontWeight: 600,
+          cursor: opens ? 'pointer' : 'default',
+        }}
+      >
+        {tight ? (
+          <FiFolder size={16} />
+        ) : (
+          <span style={{ maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {currentProject.name || currentProject.id}
+          </span>
+        )}
+        {opens && <FiChevronDown size={13} color={LT} />}
+      </button>
+    );
+    if (!opens) return pill;
+    return (
+      <Dropdown align="left" width={300} panelStyle={{ marginTop: 2, maxHeight: '75vh', overflowY: 'auto' }} trigger={pill}>
+        {close => (
+          <>
+            {multiProject && (
+              <ProjectMenu projects={projects} currentProject={currentProject} onPick={onProjectChange} close={close} />
+            )}
+            {branchOpens && (
+              <BranchMenu
+                branches={branches}
+                currentBranch={currentBranch}
+                onPick={onBranchChange}
+                onAllBranches={onAllBranches}
+                actions={branchActions}
+                close={close}
+              />
+            )}
+          </>
+        )}
+      </Dropdown>
+    );
+  }
   const projectBtn = (
     <button
       title={
@@ -288,9 +369,9 @@ function Capsule({ branches, currentBranch, onBranchChange, onAllBranches, proje
       }
       style={{
         display: 'flex', alignItems: 'center', gap: 7, background: 'rgba(255,255,255,.06)', color: '#fff',
-        border: 'none', borderLeft: `1px solid ${HAIR}`, cursor: multiProject ? 'pointer' : 'default',
+        border: 'none', cursor: multiProject ? 'pointer' : 'default',
         padding: '7px 12px', fontSize: 13.5, fontWeight: 600, overflow: 'hidden',
-        borderTopRightRadius: 99, borderBottomRightRadius: 99,
+        borderRadius: '99px 0 0 99px',
       }}
     >
       <FiFolder size={15} color={LT} />
@@ -300,11 +381,6 @@ function Capsule({ branches, currentBranch, onBranchChange, onAllBranches, proje
   );
   return (
     <div style={{ display: 'inline-flex', alignItems: 'stretch', borderRadius: 99, border: `1px solid ${HAIR}`, maxWidth: narrow ? 210 : 'none' }}>
-      {branchOpens ? (
-        <Dropdown align="left" width={314} panelStyle={{ marginTop: 2 }} trigger={branchBtn}>
-          {close => <BranchMenu branches={branches} currentBranch={currentBranch} onPick={onBranchChange} onAllBranches={onAllBranches} close={close} />}
-        </Dropdown>
-      ) : branchBtn}
       {showProject &&
         (multiProject ? (
           <Dropdown align="left" width={272} panelStyle={{ marginTop: 2 }} trigger={projectBtn}>
@@ -313,34 +389,81 @@ function Capsule({ branches, currentBranch, onBranchChange, onAllBranches, proje
         ) : (
           projectBtn
         ))}
+      {branchOpens ? (
+        <Dropdown align="left" width={314} panelStyle={{ marginTop: 2 }} trigger={branchBtn}>
+          {close => (
+            <BranchMenu
+              branches={branches}
+              currentBranch={currentBranch}
+              onPick={onBranchChange}
+              onAllBranches={onAllBranches}
+              actions={branchActions}
+              close={close}
+            />
+          )}
+        </Dropdown>
+      ) : branchBtn}
     </div>
   );
 }
 
-/* ----------------------------- tools: pill group, icon-only, active named */
-function ToolSwitch({ tools, activeTool }) {
+/* ------------------------------------------------------------ View | Edit */
+function ModeSwitch({ modes, activeMode, compact }) {
   return (
-    <div style={{ display: 'inline-flex', background: 'rgba(255,255,255,.06)', border: `1px solid ${HAIR}`, borderRadius: 99, padding: 3, gap: 2 }}>
-      {tools.map(t => {
-        const on = t.id === activeTool;
-        const Icon = t.icon;
-        return (
-          <Link
-            key={t.id}
-            to={t.to}
-            title={t.label}
-            data-onb-target={t.onbTarget}
-            style={{
-              display: 'flex', alignItems: 'center', gap: 7, padding: on ? '6px 14px' : '6px 11px', borderRadius: 99,
-              textDecoration: 'none', background: on ? '#fff' : 'transparent', color: on ? '#432334' : LT,
-              fontSize: 13, fontWeight: on ? 600 : 500, whiteSpace: 'nowrap', transition: 'background .12s, color .12s',
-            }}
-          >
-            {Icon && <Icon size={16} />} {on && t.label}
-          </Link>
+    <div
+      role="group"
+      aria-label="Mode"
+      data-testid="mode-switch"
+      style={{ display: 'inline-flex', background: 'rgba(255,255,255,.06)', border: `1px solid ${HAIR}`, borderRadius: 99, padding: 3, gap: 2 }}
+    >
+      {modes.map(({ id, label, to, onClick, disabled, title, onbTarget }) => {
+        const on = id === activeMode;
+        const shared = {
+          title,
+          'aria-current': on ? 'page' : undefined,
+          'data-testid': `mode-${id}`,
+          'data-onb-target': onbTarget,
+          style: {
+            padding: compact ? '5px 9px' : '5px 14px', borderRadius: 99, border: 'none', textDecoration: 'none',
+            background: on ? '#fff' : 'transparent', color: on ? '#432334' : LT,
+            fontSize: 13, fontWeight: on ? 600 : 500, whiteSpace: 'nowrap',
+            cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.6 : 1,
+            transition: 'background .12s, color .12s',
+          },
+        };
+        return to ? (
+          <Link key={id} to={to} {...shared}>{label}</Link>
+        ) : (
+          <button key={id} type="button" onClick={onClick} disabled={disabled} {...shared}>{label}</button>
         );
       })}
     </div>
+  );
+}
+
+/* ----------------------------------------------------------- agent button */
+function AgentButton({ to, onClick, disabled, title, active, compact }) {
+  const shared = {
+    title,
+    'aria-label': 'Agent',
+    'aria-current': active ? 'page' : undefined,
+    'data-testid': 'top-nav-agent',
+    style: {
+      display: 'flex', alignItems: 'center', gap: 7, padding: compact ? '7px 9px' : '6px 12px', borderRadius: 99,
+      border: `1px solid ${HAIR}`, textDecoration: 'none', whiteSpace: 'nowrap', fontSize: 13, fontWeight: 500,
+      background: active ? '#fff' : 'transparent', color: active ? '#432334' : '#fff',
+      cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.6 : 1,
+    },
+  };
+  const content = (
+    <>
+      <PiSparkle size={16} aria-hidden="true" /> {!compact && 'Agent'}
+    </>
+  );
+  return to ? (
+    <Link to={to} {...shared}>{content}</Link>
+  ) : (
+    <button type="button" onClick={onClick} disabled={disabled} {...shared}>{content}</button>
   );
 }
 
@@ -354,27 +477,21 @@ function VersionPill({
   onUpgrade,
 }) {
   const viewing = !currentVersion.live;
-  const label = compact ? String(currentVersion.ts).split(',')[0] : currentVersion.ts;
-  // A single deploy has nothing to switch to — show it as a plain label, no
-  // chevron, no dropdown. More than one → it's a dropdown into the history.
-  //
-  // Withheld versions count too: on a plan that serves only the current one
-  // there is exactly one row, and without this the menu could never open to
-  // say the others exist.
-  const multi = versions.length > 1 || (withheldVersions > 0 && Boolean(onUpgrade));
+  const when = compact ? String(currentVersion.ts).split(',')[0] : currentVersion.ts;
+  const label = currentVersion.number ? `Version ${currentVersion.number}` : when;
   const trigger = (
     <button
+      title={currentVersion.ts}
       style={{
         display: 'flex', alignItems: 'center', gap: 7, background: viewing ? '#a84738' : 'rgba(255,255,255,.06)',
         border: viewing ? 'none' : `1px solid ${HAIR}`, color: '#fff', fontSize: 12.5, fontWeight: 500,
-        padding: '6px 11px', borderRadius: 99, cursor: multi ? 'pointer' : 'default', whiteSpace: 'nowrap',
+        padding: '6px 11px', borderRadius: 99, cursor: 'pointer', whiteSpace: 'nowrap',
       }}
     >
       <FiClock size={15} /> {label}
-      {multi && <FiChevronDown size={13} />}
+      <FiChevronDown size={13} />
     </button>
   );
-  if (!multi) return trigger;
   return (
     <Dropdown align="right" width={300} panelStyle={{ marginTop: 2 }} trigger={trigger}>
       {close => (
@@ -613,13 +730,19 @@ function UserMenu({ user, onSignOut, items = [], authorization = {} }) {
 
 /* ============================================================ TopNav bar */
 const TopNav = ({
-  // intra-project tools (default = local viewer's four)
-  tools = DEFAULT_TOOLS,
-  activeTool,
+  // View | Edit: `[{id, label, to | onClick, disabled, title, onbTarget}]`. The
+  // default is the local viewer's pair. `[]` means there is no project here
+  // (account and branch bars). One mode alone draws no control.
+  modes,
+  activeMode,
+  // The Agent button: `{to | onClick, disabled, title}`, or null for no button.
+  agent = LOCAL_AGENT,
   // location switchers (cloud passes real lists; local gets a single Local branch)
   branches = [LOCAL_STAGE],
   currentBranch,
   onBranchChange = () => {},
+  // Rows at the foot of the branch menu: `[{label, detail, icon, onClick | href, testId}]`.
+  branchActions = [],
   projects,
   currentProject,
   onProjectChange = () => {},
@@ -641,8 +764,7 @@ const TopNav = ({
   // Commit button, which is what a host without a discard endpoint wants.
   onDiscardAll,
   onDeployClick,
-  // cloud-only: Edit/Branch entry node, rendered in the action cluster at
-  // project depth. Absent locally ⇒ nothing extra renders.
+  // cloud-only: a node in the action cluster at project depth, for example Merge.
   branchControls = null,
   // cloud-only: replaces the built-in Commit/Deploy button outright. Core folds
   // Commit together with Discard into one split control, which it can only do
@@ -671,35 +793,30 @@ const TopNav = ({
   const location = useLocation();
   const theme = useTheme();
   const narrow = useMediaQuery(theme.breakpoints.down('md'));
+  const phone = useMediaQuery(theme.breakpoints.down('sm'));
 
   const resolvedBranch = currentBranch || branches[0];
   const resolvedProjects = projects && projects.length ? projects : currentProject ? [currentProject] : [{ id: 'project', name: 'Project' }];
   const resolvedProject = currentProject || resolvedProjects[0];
-  // Active tool: explicit prop wins; otherwise match the current route's tail
-  // — OR any path NESTED under a tool's route. The Explorer is a Workspace view
-  // now (no top-nav tab of its own), so `/workspace/exploration[/:id]` — like
-  // any other `/workspace/...` sub-route — starts with `/workspace/` and
-  // correctly lights the Workspace pill. `tools.find` returns the first match.
-  const resolvedActive =
-    activeTool ||
-    (tools.find(
-      t =>
-        location.pathname === t.to ||
-        location.pathname.endsWith(t.to) ||
-        location.pathname.startsWith(`${t.to}/`)
-    ) || {}).id;
+  const local = projectModes({ pathname: location.pathname });
+  const resolvedModes = modes || localModes(local);
+  const resolvedMode = modes ? activeMode : activeMode ?? local.active;
+  const agentActive =
+    Boolean(agent?.to) && projectModes({ pathname: location.pathname, agentBase: agent.to }).agent;
 
-  // Bar variant by depth — one component, three shapes. Project depth is
-  // signalled by having tools (account/branch bars pass tools=[]; local + cloud
-  // project bars have the four). A branch is present at branch + project depth.
-  //   account (no branch, no tools) → logo + user
-  //   branch   (branch, no tools)    → + branch pill
-  //   project (branch + tools)      → + project segment, tools, version, commit/deploy
-  const showProject = tools.length > 0;
+  // Bar variant by depth, from what the host passes:
+  //   account (no branch, no modes) → logo + user
+  //   branch  (branch, no modes)    → + branch pill
+  //   project (branch + modes)      → + project segment, View | Edit, agent, status
+  const showProject = resolvedModes.length > 0;
   const showCapsule = Boolean(resolvedBranch);
 
   const showVersions = showProject && Array.isArray(versions) && versions.length > 0 && currentVersion;
   const inHistory = showVersions && !currentVersion.live;
+  // Withheld versions count: a plan that serves one version still says that
+  // others exist.
+  const showVersionPill =
+    inHistory || (showVersions && (versions.length > 1 || (withheldVersions > 0 && Boolean(onUpgrade))));
 
   // Commit and Deploy are mutually exclusive by dirty state: a dirty project
   // shows Commit (changes must be committed before they can ship), and a clean
@@ -733,41 +850,53 @@ const TopNav = ({
     </div>
   );
 
+  // A phone is for viewing: outside View it offers only the way back.
+  const offeredModes = phone
+    ? resolvedModes.filter(mode => mode.id === 'view' && resolvedMode !== 'view')
+    : resolvedModes;
+  const modeSwitch = showProject && offeredModes.length > (phone ? 0 : 1) && (
+    <ModeSwitch modes={offeredModes} activeMode={resolvedMode} compact={phone} />
+  );
+
   const capsule = (
     <Capsule
       branches={branches}
       currentBranch={resolvedBranch}
       onBranchChange={onBranchChange}
       onAllBranches={onAllBranches}
+      branchActions={branchActions}
       projects={resolvedProjects}
       currentProject={resolvedProject}
       onProjectChange={onProjectChange}
       narrow={narrow}
       showProject={showProject}
+      phone={phone}
+      tight={Boolean(modeSwitch)}
     />
+  );
+
+  const agentButton = showProject && agent && (
+    <AgentButton {...agent} active={agentActive} compact={narrow} />
   );
 
   if (narrow) {
     return (
       <nav className="sticky top-0 z-50">
         <div style={{ background: DARK, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 12px', height: 54 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, overflow: 'hidden' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: phone ? 8 : 10 }}>
             {renderLogo || <Link to="/"><img src={logo} alt="V" style={{ height: 26, width: 26, borderRadius: 6 }} /></Link>}
             {showCapsule && capsule}
+            {modeSwitch}
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            {showVersions && <VersionPill versions={versions} currentVersion={currentVersion} onVersionChange={onVersionChange} withheldVersions={withheldVersions} onUpgrade={onUpgrade} compact />}
+          <div style={{ display: 'flex', alignItems: 'center', gap: phone ? 8 : 12 }}>
+            {agentButton}
+            {showVersionPill && <VersionPill versions={versions} currentVersion={currentVersion} onVersionChange={onVersionChange} withheldVersions={withheldVersions} onUpgrade={onUpgrade} compact />}
             {showProject && branchControls}
             {showProject && action}
             <UserMenu user={user} onSignOut={onSignOut} items={userMenuItems} authorization={authorization} />
           </div>
         </div>
         {banner}
-        {showProject && (
-          <div style={{ background: DARK, borderTop: `1px solid ${HAIR}`, padding: '8px 12px', display: 'flex', justifyContent: 'center' }}>
-            <ToolSwitch tools={tools} activeTool={resolvedActive} />
-          </div>
-        )}
       </nav>
     );
   }
@@ -778,10 +907,11 @@ const TopNav = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           {renderLogo || <Link to="/"><img src={logo} alt="V" style={{ height: 30, width: 30, borderRadius: 7 }} /></Link>}
           {showCapsule && capsule}
+          {modeSwitch}
         </div>
-        {showProject && <ToolSwitch tools={tools} activeTool={resolvedActive} />}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          {showVersions && <VersionPill versions={versions} currentVersion={currentVersion} onVersionChange={onVersionChange} withheldVersions={withheldVersions} onUpgrade={onUpgrade} />}
+          {agentButton}
+          {showVersionPill && <VersionPill versions={versions} currentVersion={currentVersion} onVersionChange={onVersionChange} withheldVersions={withheldVersions} onUpgrade={onUpgrade} />}
           {showProject && branchControls}
           {showProject && action}
           <div style={{ width: 1, height: 22, background: HAIR }} />
