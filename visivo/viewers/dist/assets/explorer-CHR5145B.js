@@ -1,0 +1,1 @@
+import{l as e,n as t}from"./URLContext-DsPFYZYu.js";import{Y as n}from"./index-BLF49UXG.js";var r=async(r,i=null)=>{let a=n(t(`explorerDiff`),i),o=await e(a,{method:`POST`,headers:{"Content-Type":`application/json`},body:JSON.stringify(r)});return o.status===200?await o.json():null};export{r as fetchDiff};
