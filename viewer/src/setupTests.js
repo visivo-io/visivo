@@ -145,6 +145,7 @@ beforeEach(() => {
   // beforeEach, which runs after this one.
   try {
     window.localStorage.clear();
+    window.sessionStorage.clear();
   } catch {
     // Storage unavailable in this environment — nothing to reset.
   }

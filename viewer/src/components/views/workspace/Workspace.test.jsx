@@ -70,8 +70,7 @@ jest.mock('./relations/RelationErdCanvas', () => ({
 }));
 
 const resetWorkspaceStore = () => {
-  // The open-tab set persists to localStorage (#6); clear it so tabs never bleed
-  // across tests via a restore on mount.
+  sessionStorage.clear();
   localStorage.clear();
   act(() => {
     useStore.setState({
@@ -520,7 +519,7 @@ describe('VIS-775 Workspace shell', () => {
     expect(await screen.findByTestId('workspace-tab-chart:revenue_chart')).toBeInTheDocument();
     unmount();
 
-    // Simulate a refresh: the store's tabs reset, localStorage survives.
+    // Simulate a refresh: the store's tabs reset, sessionStorage survives.
     act(() => {
       useStore.setState({
         workspaceTabs: [],
@@ -532,6 +531,27 @@ describe('VIS-775 Workspace shell', () => {
 
     // The chart tab is restored from storage.
     expect(await screen.findByTestId('workspace-tab-chart:revenue_chart')).toBeInTheDocument();
+  });
+
+  test('a new browser session starts with an empty tab strip, not the previous run’s tabs', async () => {
+    const { unmount } = renderAt('/workspace');
+    act(() => {
+      useStore.getState().openWorkspaceTab({ type: 'chart', name: 'revenue_chart' });
+    });
+    expect(await screen.findByTestId('workspace-tab-chart:revenue_chart')).toBeInTheDocument();
+    unmount();
+
+    sessionStorage.clear();
+    act(() => {
+      useStore.setState({
+        workspaceTabs: [],
+        workspaceActiveTabId: null,
+        workspaceUrlNavigate: null,
+      });
+    });
+    renderAt('/workspace');
+
+    expect(screen.queryByTestId('workspace-tab-chart:revenue_chart')).not.toBeInTheDocument();
   });
 
   test('restores the ACTIVE tab, not just the strip, when arriving at the bare root', async () => {
