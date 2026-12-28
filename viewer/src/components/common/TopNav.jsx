@@ -336,7 +336,7 @@ function ToolSwitch({ tools, activeTool }) {
               fontSize: 13, fontWeight: on ? 600 : 500, whiteSpace: 'nowrap', transition: 'background .12s, color .12s',
             }}
           >
-            {Icon && <Icon size={16} />} {on && t.label}
+            {Icon && <Icon size={16} />} {on && <span>{t.label}</span>}
           </Link>
         );
       })}

@@ -760,4 +760,35 @@ describe('TopNav', () => {
       expect(screen.queryByText('6/5/2026, 8:00 AM')).not.toBeInTheDocument();
     });
   });
+
+  describe('tool switch under browser page translation', () => {
+    const translateTextNodes = root => {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      while (walker.nextNode()) nodes.push(walker.currentNode);
+      nodes
+        .filter(node => node.nodeValue.trim())
+        .forEach(node => {
+          const font = document.createElement('font');
+          node.replaceWith(font);
+          font.appendChild(node);
+        });
+    };
+
+    const nav = activeTool => (
+      <MemoryRouter initialEntries={['/workspace']} future={futureFlags}>
+        <TopNav activeTool={activeTool} />
+      </MemoryRouter>
+    );
+
+    it('switches the active tool after a translator wraps the text nodes', () => {
+      const { rerender, container } = render(nav('workspace'));
+      translateTextNodes(container);
+
+      expect(() => rerender(nav('runs'))).not.toThrow();
+
+      expect(screen.getByTitle('Runs')).toHaveTextContent('Runs');
+      expect(screen.getByTitle('Workspace')).toHaveTextContent('');
+    });
+  });
 });

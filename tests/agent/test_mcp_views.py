@@ -257,12 +257,20 @@ class TestWhenSomethingIsWrong:
 
 
 def _yaml_files(output_dir):
-    root = os.path.dirname(os.path.abspath(output_dir))
+    """Project files in this test's folder and directly in its parent.
+
+    The parent is shared with tests on other xdist workers, so their folders
+    are not read: a file one of them writes mid-test is not this call's doing.
+    """
+    own = os.path.abspath(output_dir)
+    parent = os.path.dirname(own)
+    folders = [(parent, os.listdir(parent))]
+    folders += [(directory, names) for directory, _, names in os.walk(own)]
     found = {}
-    for directory, _, names in os.walk(root):
+    for directory, names in folders:
         for name in names:
-            if name.endswith((".visivo.yml", ".visivo.yaml")):
-                path = os.path.join(directory, name)
+            path = os.path.join(directory, name)
+            if name.endswith((".visivo.yml", ".visivo.yaml")) and os.path.isfile(path):
                 with open(path, "rb") as handle:
                     found[path] = handle.read()
     return found
