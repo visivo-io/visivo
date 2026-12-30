@@ -6,7 +6,7 @@
  * `restoreWorkspaceTabs` (workspaceStore.js) only sanitizes SHAPE (drops
  * nulls, dedupes by id, scrubs workspace-view chrome types) — it performs
  * ZERO cross-check against `workspaceExplorations.byId` or a fetched list.
- * A tab set restored from a prior session's localStorage snapshot can
+ * A tab set restored from an earlier sessionStorage snapshot can
  * therefore contain an `exploration` tab whose backend record is gone
  * (deleted from a different session, or a session killed before its own
  * `deleteExploration`'s force-close/toast round-trip completed). This story
@@ -57,7 +57,7 @@ async function newExploration(page) {
   return new URL(page.url()).pathname.split('/').pop();
 }
 
-/** Seed the persisted tab-set localStorage key exactly as
+/** Seed the persisted tab-set sessionStorage key exactly as
  * `Workspace.jsx`'s restore effect reads it (`{ tabs, activeView }`),
  * mirroring a prior session's snapshot that includes a tab whose backend
  * record has since vanished. `projectName` matches the integration
@@ -75,7 +75,7 @@ async function newExploration(page) {
 async function seedTabSet(page, projectName, tabs, activeView = 'explorer') {
   await page.addInitScript(
     ({ key, tabs, activeView }) => {
-      window.localStorage.setItem(key, JSON.stringify({ tabs, activeView }));
+      window.sessionStorage.setItem(key, JSON.stringify({ tabs, activeView }));
     },
     { key: `visivo.workspace.tabs.${projectName}`, tabs, activeView }
   );
@@ -107,7 +107,7 @@ test.describe('Tab-strip power features against a phantom exploration tab (#25)'
     }
   });
 
-  test('a phantom exploration tab restored from localStorage: label falls back to the raw id, and landing on it (click) reaches a clean not-found state', async ({
+  test('a phantom exploration tab restored from sessionStorage: label falls back to the raw id, and landing on it (click) reaches a clean not-found state', async ({
     page,
   }) => {
     await gotoExplorerHome(page);

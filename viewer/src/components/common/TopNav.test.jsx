@@ -893,4 +893,45 @@ describe('TopNav', () => {
       expect(screen.queryByText('6/5/2026, 8:00 AM')).not.toBeInTheDocument();
     });
   });
+
+  describe('browser page translation', () => {
+    const translateTextNodes = root => {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      while (walker.nextNode()) nodes.push(walker.currentNode);
+      nodes
+        .filter(node => node.nodeValue.trim())
+        .forEach(node => {
+          const font = document.createElement('font');
+          node.replaceWith(font);
+          font.appendChild(node);
+        });
+    };
+
+    const nav = (props = {}) => (
+      <MemoryRouter initialEntries={['/workspace']} future={futureFlags}>
+        <TopNav {...props} />
+      </MemoryRouter>
+    );
+
+    it('switches mode after a translator wraps the text nodes', () => {
+      const { rerender, container } = render(nav({ activeMode: 'edit' }));
+      translateTextNodes(container);
+
+      expect(() => rerender(nav({ activeMode: 'view' }))).not.toThrow();
+
+      expect(screen.getByTestId('mode-view')).toHaveAttribute('aria-current', 'page');
+      expect(screen.getByTestId('mode-edit')).not.toHaveAttribute('aria-current');
+    });
+
+    it('drops the Agent label on a narrow window after a translator wraps it', () => {
+      const { rerender, container } = render(nav({ showDeploy: false }));
+      translateTextNodes(container);
+      useMediaQuery.mockImplementation(() => true);
+
+      expect(() => rerender(nav({ showDeploy: false }))).not.toThrow();
+
+      expect(screen.getByTestId('top-nav-agent')).toHaveTextContent('');
+    });
+  });
 });

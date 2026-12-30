@@ -457,7 +457,7 @@ function AgentButton({ to, onClick, disabled, title, active, compact }) {
   };
   const content = (
     <>
-      <PiSparkle size={16} aria-hidden="true" /> {!compact && 'Agent'}
+      <PiSparkle size={16} aria-hidden="true" /> {!compact && <span>Agent</span>}
     </>
   );
   return to ? (

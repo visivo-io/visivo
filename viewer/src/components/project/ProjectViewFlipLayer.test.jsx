@@ -15,6 +15,7 @@ import React, { useRef } from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import ProjectViewFlipLayer from './ProjectViewFlipLayer';
 import { setWorkspaceTelemetryListener } from '../views/workspace/telemetry';
+import { createURLConfig, setGlobalURLConfig } from '../../contexts/URLContext';
 
 const mockNavigate = jest.fn();
 jest.mock('react-router-dom', () => ({
@@ -111,6 +112,19 @@ describe('ProjectViewFlipLayer kebab (VIS-788)', () => {
     openMenu('row.0.item.0');
     expect(action('copy', 'row.0.item.0')).toHaveTextContent('Copy link');
     expect(action('flip', 'row.0.item.0')).toHaveTextContent('Flip to lineage');
+  });
+
+  test('a dist build offers Copy link but not Flip to lineage', () => {
+    setGlobalURLConfig(createURLConfig({ environment: 'dist' }));
+    try {
+      render(<Host />);
+      hover('r0i0');
+      openMenu('row.0.item.0');
+      expect(action('copy', 'row.0.item.0')).toBeInTheDocument();
+      expect(screen.queryByTestId('view-item-action-flip-row.0.item.0')).toBeNull();
+    } finally {
+      setGlobalURLConfig(null);
+    }
   });
 
   test('Copy link copies the current URL with element_id', () => {
