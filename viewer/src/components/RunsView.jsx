@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import useStore from '../stores/store';
 import { fetchRuns, fetchRunLog, cancelRun } from '../api/runs';
 import AnsiText from './common/AnsiText';
-import useProjectChangeListener from './views/workspace/useProjectChangeListener';
 import { getTypeColors, getTypeIcon } from './views/common/objectTypeConfigs';
 import { subscribe } from '../events/eventSource';
 import { runsFor } from '../events/topics';
@@ -346,36 +345,12 @@ function RunDetail({ run }) {
  * Shared shape with the cloud: backed by the same fetchRuns/fetchRunLog +
  * /api/projects/<id>/run/ + /api/runs/<id>/logs/ contract (local serve
  * implements it via RunManager).
- *
- * e2e-gap-review.md D7 ("VIS-1087's remaining half"): `/runs` mounts OUTSIDE
- * the Workspace shell, so — before this hook was added here — a commit fired
- * from any `/workspace/...` tab hard-reloaded a tab sitting on `/runs` too
- * (the commit broadcast's `reload` socket event only skips
- * `window.location.reload()` when `window.__VISIVO_SOFT_RELOAD__` is true,
- * which only `useProjectChangeListener` sets, and only the Workspace called
- * it). A hard reload here silently loses which run row was expanded
- * (`expandedId`, purely local state) for no reason — mounting the same hook
- * Workspace.jsx already uses is a small, mechanical fix that changes nothing
- * else about this view's own behavior or data-fetching.
- *
- * 6c-T2 (shell-ia — "Runs view: dark-on-dark text on a shell-less page"):
- * the root no longer depends on `Home`'s ambient `bg-gray-50` wrapper for a
- * readable background — every entry point (loading / error / loaded) sets
- * its own explicit light surface, so this view is self-contained regardless
- * of what mounts it. The destructive states (load failure, a run's error
- * label/badge) use the shared `highlight` design token instead of a
- * hand-rolled red — see `STATE_BADGE`'s docstring for why the other status
- * hues stay standard Tailwind.
  */
 const runFromUrl = () => new URLSearchParams(window.location.search).get('run');
 
 export default function RunsView() {
   const projectId = useStore(state => state.project?.id);
   const [expandedId, setExpandedId] = useState(runFromUrl);
-
-  // D7: soft-refresh on backend `project_changed` events instead of a hard
-  // page reload — see the module docstring above.
-  useProjectChangeListener();
   const {
     data: runs = [],
     isLoading,
@@ -437,7 +412,7 @@ export default function RunsView() {
   return (
     <div data-testid="runs-view" className="min-h-full bg-gray-50 p-6">
       <StagedPanel
-        heading={<h2 className="text-xl font-bold text-gray-900">Project Runs</h2>}
+        heading={<h2 className="text-xl font-bold text-gray-900">Project runs</h2>}
         lastRun={runs[0]}
         onViewRun={viewRun}
       />

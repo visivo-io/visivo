@@ -29,6 +29,10 @@ const buildRouter = () =>
         path: '/',
         element: <Home />,
         loader: loadError,
+        children: [
+          { path: 'project', element: <div data-testid="project-route" /> },
+          { path: 'workspace', element: <div data-testid="workspace-route" /> },
+        ],
       },
       {
         path: '/onboarding',
@@ -92,26 +96,23 @@ test('redirects to /onboarding when isOnboardingRequested is true', async () => 
 test('does not redirect when isOnboardingRequested is false', async () => {
   await renderWithStore({ isNewProject: false, isOnboardingRequested: false });
 
-  // Should NOT navigate to onboarding; the home page renders instead.
+  // Should NOT navigate to onboarding; View renders instead.
   await waitFor(() => {
     expect(screen.queryByTestId('onboarding-route')).not.toBeInTheDocument();
   });
 });
 
-test('renders the three navigation cards at the root route', async () => {
+test('opens View at the root route', async () => {
   await renderWithStore({});
-  await waitFor(() => {
-    expect(screen.getByText('Explore and analyze your data')).toBeInTheDocument();
-  });
-  expect(screen.getByText('Build dashboards, edit your project, and explore lineage')).toBeInTheDocument();
-  expect(screen.getByText("View your project's dashboards and visualizations")).toBeInTheDocument();
+  expect(await screen.findByTestId('project-route')).toBeInTheDocument();
+  expect(screen.getByTestId('mode-view')).toHaveAttribute('aria-current', 'page');
 });
 
 test('shows a full-screen loading state while isNewProject is still unknown', async () => {
   await renderWithStore({ isNewProject: undefined });
   expect(await screen.findByRole('status')).toBeInTheDocument();
   // None of the home chrome renders yet.
-  expect(screen.queryByText('Explore and analyze your data')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('project-route')).not.toBeInTheDocument();
 });
 
 test('probes capabilities then refreshes commit status when a project is active', async () => {
@@ -127,20 +128,19 @@ test('probes capabilities then refreshes commit status when a project is active'
   await waitFor(() => expect(checkCommitStatus).toHaveBeenCalled());
 });
 
-test('restricts the tools to Dashboards when capabilities say not-a-draft', async () => {
+test('offers no Edit and no Agent when capabilities say not-a-draft', async () => {
   await renderWithStore({ capabilities: { is_draft: false } });
-  expect(await screen.findByTitle('Dashboards')).toBeInTheDocument();
-  expect(screen.queryByTitle('Explorer')).not.toBeInTheDocument();
-  expect(screen.queryByTitle('Workspace')).not.toBeInTheDocument();
+  expect(await screen.findByTestId('project-route')).toBeInTheDocument();
+  expect(screen.queryByTestId('mode-switch')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('top-nav-agent')).not.toBeInTheDocument();
 });
 
-test('keeps the full tool set while on an editable draft', async () => {
+test('Edit opens the workspace on an editable draft', async () => {
   await renderWithStore({ capabilities: { is_draft: true } });
-  expect(await screen.findByTitle('Workspace')).toBeInTheDocument();
-  expect(screen.getByTitle('Runs')).toBeInTheDocument();
-  expect(screen.getByTitle('Dashboards')).toBeInTheDocument();
-  // The Explorer is a Workspace view now — it has no top-nav tab.
-  expect(screen.queryByTitle('Explorer')).not.toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('link', { name: 'Edit' }));
+  expect(await screen.findByTestId('workspace-route')).toBeInTheDocument();
+  expect(screen.getByTestId('mode-edit')).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByRole('link', { name: 'Agent' })).toBeInTheDocument();
 });
 
 test('Deploy button toggles the deploy modal open', async () => {

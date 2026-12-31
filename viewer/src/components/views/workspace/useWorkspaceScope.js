@@ -18,7 +18,7 @@ import { neighborhoodSelector } from '../lineage/lineageSelector';
  * Returns:
  *
  *   {
- *     scope:           'root' | 'dashboard' | 'item' | 'level' | 'semantic-layer' | 'explorer',
+ *     scope:           'root' | 'dashboard' | 'item' | 'level' | 'semantic-layer' | 'explorer' | 'runs',
  *     selector:        string,           // Lineage-selector form ('*', '+name', etc.)
  *     dashboardName:   string | null,    // current dashboard, if any
  *     selectedItem:    { type, name }|null  // active object the right rail is bound to
@@ -128,7 +128,7 @@ export function useWorkspaceScope() {
 
     // No active document tab — a DESTINATION owns the center. Its registered
     // scope decides (B3 fix): Project → 'root', Semantic Layer →
-    // 'semantic-layer', Explorer → 'explorer'.
+    // 'semantic-layer', Explorer → 'explorer', Runs → 'runs'.
     const view = getViewDescriptor(activeView) || getViewDescriptor(DEFAULT_WORKSPACE_VIEW);
     return {
       scope: view.scope,

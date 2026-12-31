@@ -14,6 +14,7 @@ import PaletteIcon from '@mui/icons-material/Palette';
 import HomeIcon from '@mui/icons-material/Home';
 import HubIcon from '@mui/icons-material/Hub';
 import ExploreIcon from '@mui/icons-material/Explore';
+import ChecklistIcon from '@mui/icons-material/Checklist';
 import CompassCalibrationIcon from '@mui/icons-material/CompassCalibration';
 
 /**
@@ -351,6 +352,24 @@ export const OBJECT_TYPES = [
       node: 'bg-stone-50 border-stone-200',
       nodeSelected: 'bg-stone-100 border-stone-400',
       connectionHandle: '#78716c', // stone-500
+    },
+  },
+  {
+    value: 'runs',
+    label: 'Runs',
+    singularLabel: 'Runs',
+    icon: ChecklistIcon,
+    enabled: false,
+    colors: {
+      bg: 'bg-gray-100',
+      text: 'text-gray-800',
+      border: 'border-gray-200',
+      bgHover: 'hover:bg-gray-50',
+      bgSelected: 'bg-gray-100',
+      borderSelected: 'border-gray-300',
+      node: 'bg-gray-50 border-gray-200',
+      nodeSelected: 'bg-gray-100 border-gray-400',
+      connectionHandle: '#52525b', // zinc-600
     },
   },
   // `exploration` — the DOCUMENT type (Explore 2.0 Phase 2), distinct from

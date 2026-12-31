@@ -183,9 +183,7 @@ export const CHECKLIST_ITEMS = [
     label: 'View your Project',
     why: 'See the dashboard your code produces.',
     route: '/project',
-    // Live anchor: TopNav's "Dashboards" tool-switch Link carries
-    // `data-onb-target="top-nav-project"` (B14 part 1, Explore 2.0 Phase 2 —
-    // TopNav.jsx's `DEFAULT_TOOLS`).
+    // Live anchor: the View half of TopNav's View | Edit control.
     target: 'top-nav-project',
     weight: 50,
     // Real signal now: user has to actually navigate to /project after

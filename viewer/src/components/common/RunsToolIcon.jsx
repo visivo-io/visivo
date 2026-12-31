@@ -4,10 +4,10 @@ import { FiLoader } from 'react-icons/fi';
 import useStore from '../../stores/store';
 
 /**
- * Icon for the "Runs" tab. Spins (a loader) while a draft run is in flight,
+ * Icon for the "Runs" row in the Library. Spins (a loader) while a draft run is in flight,
  * tints red when the latest run failed, carries an amber dot when there are
  * changes nobody has run yet, and is the plain checklist otherwise — so run
- * status lives on the tab itself (no separate "Running…" pill).
+ * status lives on the row itself (no separate "Running…" pill).
  *
  * The dot is the only signal that a manual-trigger user has work outstanding:
  * their edits don't start a run, so without it the Run view is somewhere you'd

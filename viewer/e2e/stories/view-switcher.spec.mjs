@@ -3,7 +3,7 @@
  *
  * Covers `specs/plan/explorer-workspace-unification/01-ux-spec.md` §1 end to
  * end against a real cursor + real URL navigation:
- *   1. The three destinations (Project / Semantic Layer / Explorer) render in
+ *   1. The four destinations (Project / Semantic Layer / Explorer / Runs) render in
  *      the LeftRail's switcher; clicking one shows its Home and navigates the URL.
  *   2. Opening a document tab PARKS whichever view was active (the tab stays
  *      open, unfocused); the switcher shows no active row while a tab owns
@@ -48,7 +48,7 @@ async function openLibraryObject(page, type, name) {
 }
 
 test.describe('Destination view switcher (D1, Explore 2.0 Phase 0)', () => {
-  test('the three destinations render with icon + label; clicking each shows its Home and navigates the URL', async ({
+  test('the four destinations render with icon + label; clicking each shows its Home and navigates the URL', async ({
     page,
   }) => {
     await gotoWorkspace(page);
@@ -88,6 +88,13 @@ test.describe('Destination view switcher (D1, Explore 2.0 Phase 0)', () => {
     await expect(page.getByTestId('explorer-home-new-exploration')).toBeVisible();
     await page.waitForURL('**/workspace/exploration', { timeout: 10000 });
     expect(new URL(page.url()).pathname).toBe('/workspace/exploration');
+
+    const runsRow = page.getByTestId('workspace-view-switcher-runs');
+    await expect(runsRow).toHaveText('Runs');
+    await runsRow.click();
+    await expect(runsRow).toHaveAttribute('data-active', 'true');
+    await expect(page.getByTestId('runs-view')).toBeVisible();
+    await page.waitForURL('**/workspace/runs', { timeout: 10000 });
 
     // Back to Project.
     const projectRow = page.getByTestId('workspace-view-switcher-project');

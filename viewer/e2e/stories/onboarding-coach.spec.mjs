@@ -14,27 +14,20 @@
  * insight / dashboard / metric.
  */
 import { test, expect } from '@playwright/test';
+import { readOnboarding, seedOnboarding } from '../helpers/onboarding.mjs';
 
 const BASE = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3001';
 
 async function gotoCompletedFlow(page, role, overrides = {}) {
   await page.goto(`${BASE}/editor`);
-  await page.evaluate(
-    ({ role, overrides }) => {
-      window.localStorage.setItem(
-        'visivo.onboarding.v1',
-        JSON.stringify({
-          completed_at: '2026-01-01T00:00:00.000Z',
-          role,
-          path: 'data',
-          checklist_dismissed: false,
-          checklist_checked: [],
-          ...overrides,
-        })
-      );
-    },
-    { role, overrides }
-  );
+  await seedOnboarding(page, {
+    completed_at: '2026-01-01T00:00:00.000Z',
+    role,
+    path: 'data',
+    checklist_dismissed: false,
+    checklist_checked: [],
+    ...overrides,
+  });
   await page.goto(`${BASE}/editor`);
   await page.waitForSelector('[data-testid="onboarding-checklist"]', { timeout: 15000 });
 }
@@ -95,9 +88,7 @@ test.describe('OnboardingCoach', () => {
     await expect(page.getByTestId('onboarding-coach-deploy')).toBeVisible();
     await page.getByText("I've got this").click();
     await expect(page.getByTestId('onboarding-coach')).toHaveCount(0);
-    const persisted = await page.evaluate(() =>
-      JSON.parse(window.localStorage.getItem('visivo.onboarding.v1') || '{}')
-    );
+    const persisted = await readOnboarding(page);
     expect(persisted.coach_dismissed).toContain('deploy');
   });
 
@@ -118,8 +109,8 @@ test.describe('OnboardingCoach', () => {
     });
     await expect(page.getByTestId('onboarding-coach')).toBeVisible();
     // With every item satisfied except deploy the route is /workspace, so
-    // navigating to /runs hides the coach.
-    await page.goto(`${BASE}/runs`);
+    // navigating to /project hides the coach.
+    await page.goto(`${BASE}/project`);
     await page.waitForLoadState('networkidle');
     await expect(page.getByTestId('onboarding-coach')).toHaveCount(0);
   });

@@ -68,7 +68,7 @@ const RecordRunStatus = ({ name, showRunsLink = false }) => {
       </div>
       {showRunsLink && (
         <Link
-          to={viewerPath('/runs')}
+          to={viewerPath('/workspace/runs')}
           data-testid="record-run-status-view-runs"
           className="shrink-0 text-[11px] font-medium text-highlight underline transition-colors hover:text-highlight-600"
         >

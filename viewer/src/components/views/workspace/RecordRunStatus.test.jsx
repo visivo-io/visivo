@@ -87,7 +87,7 @@ describe('RecordRunStatus', () => {
     );
     const link = screen.getByTestId('record-run-status-view-runs');
     expect(link).toHaveTextContent('View runs');
-    expect(link).toHaveAttribute('href', '/runs');
+    expect(link).toHaveAttribute('href', '/workspace/runs');
   });
 });
 

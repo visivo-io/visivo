@@ -30,14 +30,6 @@ jest.mock('../api/runs', () => ({
   cancelRun: jest.fn(),
 }));
 
-// D7 (e2e-gap-review.md): RunsView now mounts the same H-2 project-change
-// socket listener the Workspace uses (useProjectChangeListener) — stub the
-// socket client so jsdom never attempts a real polling connection (mirrors
-// Workspace.test.jsx's identical stub).
-jest.mock('socket.io-client', () => ({
-  io: jest.fn(() => ({ on: jest.fn(), off: jest.fn(), close: jest.fn() })),
-}));
-
 // The list keeps itself current through the event-source seam (VIS-1345).
 jest.mock('../events/eventSource', () => ({
   subscribe: jest.fn(() => jest.fn()),
@@ -607,7 +599,7 @@ describe('RunsView header', () => {
     mockQueries({ runs: [] });
     render(<RunsView />);
 
-    expect(screen.getByRole('heading', { name: 'Project Runs' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Project runs' })).toBeInTheDocument();
     expect(screen.queryByText(/rebuilds the assets your changes affect/)).not.toBeInTheDocument();
   });
 
@@ -615,7 +607,7 @@ describe('RunsView header', () => {
     mockQueries({ runs: [] });
     render(<RunsView />);
 
-    const heading = screen.getByRole('heading', { name: 'Project Runs' });
+    const heading = screen.getByRole('heading', { name: 'Project runs' });
     const runAll = screen.getByRole('button', { name: 'Run all' });
     const panel = screen.getByTestId('runs-staged-panel');
     expect(heading.compareDocumentPosition(runAll) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

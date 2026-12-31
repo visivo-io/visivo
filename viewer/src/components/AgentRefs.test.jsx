@@ -26,7 +26,7 @@ describe('parseRef', () => {
   });
 
   it('sends a run to its row on the runs page and an object to its editor', () => {
-    expect(refPath({ type: 'run', name: 'r1' })).toBe('/runs?run=r1');
+    expect(refPath({ type: 'run', name: 'r1' })).toBe('/workspace/runs?run=r1');
     expect(refPath({ type: 'chart', name: 'a b' })).toBe('/workspace?edit=chart%3Aa%20b');
   });
 });
@@ -50,7 +50,7 @@ describe('AgentReply references', () => {
   it('links a run to its row', () => {
     inRouter(<AgentReply text="[The run](visivo:run/r7) passed." />);
 
-    expect(screen.getByRole('link', { name: /The run/ })).toHaveAttribute('href', '/runs?run=r7');
+    expect(screen.getByRole('link', { name: /The run/ })).toHaveAttribute('href', '/workspace/runs?run=r7');
   });
 
   it('leaves ordinary links as links that open a new tab', () => {
@@ -101,7 +101,7 @@ describe('Transcript of a finished turn', () => {
 
     const run = screen.getByTestId('agent-timeline-run');
     expect(run).toHaveTextContent('Run passed');
-    expect(within(run).getByRole('link')).toHaveAttribute('href', '/runs?run=r3');
+    expect(within(run).getByRole('link')).toHaveAttribute('href', '/workspace/runs?run=r3');
   });
 
   it('shows an older turn without a timeline as before', () => {

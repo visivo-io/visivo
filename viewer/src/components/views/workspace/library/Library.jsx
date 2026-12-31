@@ -95,6 +95,9 @@ export function libraryFooterHint(scope) {
   if (scope?.scope === 'explorer') {
     return 'Click a source tile to start exploring, or click an existing object to explore it.';
   }
+  if (scope?.scope === 'runs') {
+    return 'Click a data object to open it.';
+  }
   if (scope?.scope === 'dashboard') {
     return 'Drag a layout item onto the canvas. Click a data object to edit it.';
   }

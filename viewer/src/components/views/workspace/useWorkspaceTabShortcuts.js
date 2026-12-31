@@ -48,6 +48,9 @@ import { HIGHER_LEVEL_VIEWS } from './higherLevelViews';
  * guarantee instead of leaving it as the only door.
  */
 
+/** Cmd/Ctrl+1/2/3 are views and 4..9 are tabs. Runs has no digit, so tabs keep theirs. */
+const VIEW_SHORTCUTS = HIGHER_LEVEL_VIEWS.slice(0, 3);
+
 /** Mac detection — exported for tests. `navigator.platform` is deprecated but
  *  still the most reliable signal; fall back to the UA string. */
 export const isMacPlatform = () => {
@@ -116,9 +119,9 @@ export const handleTabShortcut = (e, store, { mac = isMacPlatform() } = {}) => {
 
   if (/^[1-9]$/.test(key)) {
     const n = Number(key);
-    if (n <= HIGHER_LEVEL_VIEWS.length) {
-      // Cmd/Ctrl+1/2/3 — the three workspace views, fixed registry order.
-      const view = HIGHER_LEVEL_VIEWS[n - 1];
+    if (n <= VIEW_SHORTCUTS.length) {
+      // Cmd/Ctrl+1/2/3 — the first three workspace views, in registry order.
+      const view = VIEW_SHORTCUTS[n - 1];
       if (view && store.openWorkspaceView) {
         e.preventDefault();
         store.openWorkspaceView(view.key);
@@ -127,7 +130,7 @@ export const handleTabShortcut = (e, store, { mac = isMacPlatform() } = {}) => {
       return false;
     }
     // Cmd/Ctrl+4..9 — tab position (shifted down by the views claiming 1-3).
-    const tab = (store.workspaceTabs || [])[n - HIGHER_LEVEL_VIEWS.length - 1];
+    const tab = (store.workspaceTabs || [])[n - VIEW_SHORTCUTS.length - 1];
     if (tab && store.switchWorkspaceTab) {
       e.preventDefault();
       store.switchWorkspaceTab(tab.id);

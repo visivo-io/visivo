@@ -1,4 +1,4 @@
-// The three HomePane shells import DIRECTLY (not `React.lazy`) — matching the
+// The HomePane shells import DIRECTLY (not `React.lazy`) — matching the
 // pre-Phase-0 precedent (`ProjectPane`/`SemanticLayerPane` in `MiddlePane.jsx`
 // were plain components too): the shell (SubBar, chrome) renders synchronously,
 // while any genuinely heavy content lazy-loads INSIDE the pane (e.g.
@@ -9,11 +9,12 @@
 import ProjectHomePane from './homes/ProjectHomePane';
 import SemanticLayerHomePane from './homes/SemanticLayerHomePane';
 import ExplorerHomePane from './homes/ExplorerHomePane';
+import RunsHomePane from './homes/RunsHomePane';
 
 /**
- * higherLevelViews — the workspace's three DESTINATIONS (D1,
+ * higherLevelViews — the workspace's four DESTINATIONS (D1,
  * `specs/plan/explorer-workspace-unification/README.md`): Project · Semantic
- * Layer · Explorer. These are singleton "places" pinned atop the LeftRail's
+ * Layer · Explorer · Runs. These are singleton "places" pinned atop the LeftRail's
  * view switcher — never closable, never dirty, and (as of Explore 2.0 Phase 0)
  * no longer tab records (01-ux-spec.md §1).
  *
@@ -29,11 +30,13 @@ import ExplorerHomePane from './homes/ExplorerHomePane';
  *              no document tab owns the center.
  *   urlPath  — the path segment under `/workspace` for this view's home ('' for
  *              the bare root — see `workspaceUrl.js`). Reserved segments:
- *              `/workspace`, `/workspace/semantic-layer`, `/workspace/exploration`.
+ *              `/workspace`, `/workspace/semantic-layer`, `/workspace/exploration`,
+ *              `/workspace/runs`.
  *   scope    — the `useWorkspaceScope()` scope value this view resolves to
  *              when it owns the center (fixes B3 — semantic-layer no longer
  *              falls through to a nonsensical 'item' scope with a
  *              `+semantic-layer` lineage selector).
+ *   hidesRightRail — set when the view has nothing to edit.
  */
 export const HIGHER_LEVEL_VIEWS = [
   { key: 'project', label: 'Project', HomePane: ProjectHomePane, urlPath: '', scope: 'root' },
@@ -51,11 +54,19 @@ export const HIGHER_LEVEL_VIEWS = [
     urlPath: 'exploration',
     scope: 'explorer',
   },
+  {
+    key: 'runs',
+    label: 'Runs',
+    HomePane: RunsHomePane,
+    urlPath: 'runs',
+    scope: 'runs',
+    hidesRightRail: true,
+  },
 ];
 
 export const DEFAULT_WORKSPACE_VIEW = 'project';
 
-/** Resolve a view descriptor by key, or `null` when it isn't one of the three. */
+/** Resolve a view descriptor by key, or `null` when it isn't one of them. */
 export const getViewDescriptor = key => HIGHER_LEVEL_VIEWS.find(v => v.key === key) || null;
 
 /** Whether `key` names a workspace VIEW (a destination) rather than a document type. */

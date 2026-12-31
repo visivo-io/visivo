@@ -7,7 +7,7 @@
  * into the store, and every surface reads the store.
  *
  * Explore 2.0 Phase 0 simplification: the URL now encodes exactly TWO kinds of
- * target — a workspace VIEW (one of the three destinations,
+ * target — a workspace VIEW (one of the four destinations,
  * `higherLevelViews.js`) or a document TAB. Views own a path segment under the
  * base (`/workspace`, `/workspace/semantic-layer`, `/workspace/exploration` —
  * the last reserved for Phase 2's per-exploration path); every document keeps

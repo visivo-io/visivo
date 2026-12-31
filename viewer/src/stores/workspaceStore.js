@@ -376,7 +376,7 @@ const createWorkspaceSlice = (set, get) => ({
   },
 
   /**
-   * Activate a workspace VIEW — the store write for the three destinations
+   * Activate a workspace VIEW — the store write for the four destinations
    * (Project / Semantic Layer / Explorer, D1). Parks any active document tab:
    * it stays open in the strip, just not focused (01-ux-spec.md §1 — "clicking
    * a view sets `workspaceActiveView` and releases the center from the active

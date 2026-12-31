@@ -9,13 +9,13 @@ const RunsLink = () => {
   const className = 'font-medium text-(--vt-text) underline';
   if (!inRouter) {
     return (
-      <a href={viewerPath('/runs')} className={className}>
+      <a href={viewerPath('/workspace/runs')} className={className}>
         Open the Runs page
       </a>
     );
   }
   return (
-    <Link to={viewerPath('/runs')} className={className}>
+    <Link to={viewerPath('/workspace/runs')} className={className}>
       Open the Runs page
     </Link>
   );
