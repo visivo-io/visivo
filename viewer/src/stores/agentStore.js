@@ -21,6 +21,33 @@ const stopTimer = () => {
   pollTick = null;
 };
 
+const COLUMN_KEY = 'visivo.agent.columnOpen';
+
+const readColumnOpen = () => {
+  try {
+    return sessionStorage.getItem(COLUMN_KEY) === 'true';
+  } catch {
+    return false;
+  }
+};
+
+const writeColumnOpen = open => {
+  try {
+    sessionStorage.setItem(COLUMN_KEY, String(open));
+  } catch {
+    /* unavailable storage: the column just starts closed next time */
+  }
+};
+
+const WRITES = /^(write|delete)_/;
+
+/** Whether the conversation's last turn changed the draft. */
+const lastTurnWrote = session => {
+  const turn = session.transcript?.[session.transcript.length - 1];
+  const actions = [...(turn?.actions || []), ...(turn?.items || []).map(item => item.action)];
+  return actions.some(action => action && WRITES.test(action.tool) && action.outcome !== 'error');
+};
+
 const summary = session => {
   const { transcript, ...rest } = session;
   return rest;
@@ -31,7 +58,8 @@ const summary = session => {
  * keeps a running one up to date.
  *
  * App-level so the Conversations page and the agent column show the same
- * conversation. Which one is open is decided by the URL; this only holds it.
+ * conversation. On the page the URL decides which one is open; the column shows
+ * whatever this holds.
  */
 const createAgentSlice = (set, get) => ({
   agentConversations: [],
@@ -41,6 +69,28 @@ const createAgentSlice = (set, get) => ({
   agentListState: 'idle',
   agentSession: null,
   agentPollError: null,
+  // The project the open conversation belongs to.
+  agentProjectId: undefined,
+  // True after "New", so reopening the column does not bring the last one back.
+  agentFresh: false,
+  agentColumnOpen: readColumnOpen(),
+  agentColumnFocus: false,
+  // The project page to go back to from the Conversations page.
+  agentReturnPath: null,
+
+  setAgentColumnOpen: open => {
+    writeColumnOpen(open);
+    set({ agentColumnOpen: open, agentColumnFocus: open });
+  },
+
+  /** True once after the column was opened by hand, for it to take the keyboard. */
+  takeAgentColumnFocus: () => {
+    const wanted = get().agentColumnFocus;
+    if (wanted) set({ agentColumnFocus: false });
+    return wanted;
+  },
+
+  setAgentReturnPath: path => set({ agentReturnPath: path }),
 
   agentLoadConversations: async ({ projectId, query = '' } = {}) => {
     set({ agentQuery: query, agentListState: 'loading' });
@@ -75,7 +125,12 @@ const createAgentSlice = (set, get) => ({
   /** Show `session` and keep it up to date while a turn runs. */
   agentWatch: (session, projectId) => {
     stopTimer();
-    set({ agentSession: session, agentPollError: null });
+    set({
+      agentSession: session,
+      agentPollError: null,
+      agentProjectId: projectId,
+      agentFresh: false,
+    });
     get().agentRemember(session);
     if (!isActiveAgentSession(session)) return;
     let failures = 0;
@@ -90,6 +145,7 @@ const createAgentSlice = (set, get) => ({
           stopTimer();
           // The agent writes server-side, so nothing here knows the draft moved.
           get().checkCommitStatus?.();
+          if (lastTurnWrote(latest)) get()._refreshNamedChildren?.();
         }
       } catch (error) {
         failures += 1;
@@ -124,7 +180,13 @@ const createAgentSlice = (set, get) => ({
   /** Clear the open conversation, so the next message starts a new one. */
   agentNew: () => {
     stopTimer();
-    set({ agentSession: null, agentPollError: null });
+    set({ agentSession: null, agentPollError: null, agentFresh: false });
+  },
+
+  /** `agentNew`, because someone asked for an empty conversation. */
+  agentStartFresh: () => {
+    get().agentNew();
+    set({ agentFresh: true });
   },
 
   agentStopWatching: () => stopTimer(),

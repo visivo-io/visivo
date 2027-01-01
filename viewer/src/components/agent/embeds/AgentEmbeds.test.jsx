@@ -7,7 +7,7 @@ import { fetchRunLog } from '../../../api/runs';
 import { AgentEmbedContext, NO_EMBEDS, embeddable } from './AgentEmbedContext';
 import EmbedCard from './EmbedCard';
 import { Transcript } from '../../AgentPrompt';
-import { embedPolicy } from '../../AgentView';
+import { embedPolicy } from './embedPolicy';
 
 jest.unmock('react-markdown');
 jest.mock('../../../api/runs', () => ({ fetchRunLog: jest.fn() }));

@@ -442,11 +442,12 @@ function ModeSwitch({ modes, activeMode, compact }) {
 }
 
 /* ----------------------------------------------------------- agent button */
-function AgentButton({ to, onClick, disabled, title, active, compact }) {
+function AgentButton({ to, onClick, disabled, title, pressed, current, compact }) {
+  const active = current || pressed;
   const shared = {
     title,
     'aria-label': 'Agent',
-    'aria-current': active ? 'page' : undefined,
+    'aria-current': current ? 'page' : undefined,
     'data-testid': 'top-nav-agent',
     style: {
       display: 'flex', alignItems: 'center', gap: 7, padding: compact ? '7px 9px' : '6px 12px', borderRadius: 99,
@@ -463,7 +464,7 @@ function AgentButton({ to, onClick, disabled, title, active, compact }) {
   return to ? (
     <Link to={to} {...shared}>{content}</Link>
   ) : (
-    <button type="button" onClick={onClick} disabled={disabled} {...shared}>{content}</button>
+    <button type="button" onClick={onClick} disabled={disabled} aria-pressed={pressed} {...shared}>{content}</button>
   );
 }
 
@@ -735,7 +736,8 @@ const TopNav = ({
   // (account and branch bars). One mode alone draws no control.
   modes,
   activeMode,
-  // The Agent button: `{to | onClick, disabled, title}`, or null for no button.
+  // The Agent button: `{to | onClick, disabled, title, pressed, current}`, or null
+  // for no button. `pressed` is the column open, `current` the agent page.
   agent = LOCAL_AGENT,
   // location switchers (cloud passes real lists; local gets a single Local branch)
   branches = [LOCAL_STAGE],
@@ -876,7 +878,7 @@ const TopNav = ({
   );
 
   const agentButton = showProject && agent && (
-    <AgentButton {...agent} active={agentActive} compact={narrow} />
+    <AgentButton {...agent} current={agent.current || agentActive} compact={narrow} />
   );
 
   if (narrow) {

@@ -140,7 +140,14 @@ test('Edit opens the workspace on an editable draft', async () => {
   fireEvent.click(await screen.findByRole('link', { name: 'Edit' }));
   expect(await screen.findByTestId('workspace-route')).toBeInTheDocument();
   expect(screen.getByTestId('mode-edit')).toHaveAttribute('aria-current', 'page');
-  expect(screen.getByRole('link', { name: 'Agent' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Agent' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('the Agent button opens the column beside the page', async () => {
+  const setAgentColumnOpen = jest.fn();
+  await renderWithStore({ setAgentColumnOpen });
+  fireEvent.click(await screen.findByRole('button', { name: 'Agent' }));
+  expect(setAgentColumnOpen).toHaveBeenCalledWith(true);
 });
 
 test('Deploy button toggles the deploy modal open', async () => {

@@ -117,6 +117,16 @@ describe('TopNav', () => {
       expect(screen.getByRole('link', { name: 'Agent' })).not.toHaveAttribute('aria-current');
     });
 
+    it('toggles: pressed while the column is open, and the current page on the agent page', () => {
+      const { unmount } = renderNav({ agent: { onClick: jest.fn(), pressed: true } });
+      const open = screen.getByRole('button', { name: 'Agent' });
+      expect(open).toHaveAttribute('aria-pressed', 'true');
+      expect(open).not.toHaveAttribute('aria-current');
+      unmount();
+      renderNav({ agent: { onClick: jest.fn(), pressed: false, current: true } });
+      expect(screen.getByRole('button', { name: 'Agent' })).toHaveAttribute('aria-current', 'page');
+    });
+
     it('is absent when the host passes null', () => {
       renderNav({ agent: null });
       expect(screen.queryByRole('link', { name: 'Agent' })).not.toBeInTheDocument();

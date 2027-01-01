@@ -64,6 +64,26 @@ describe('Project', () => {
     useParams.mockReturnValue({});
   });
 
+  it('keeps the open dashboard on screen while its project is refetched', () => {
+    useParams.mockReturnValue({ dashboardName: 'sales' });
+    mockStore(
+      buildState({
+        dashboards: [{ name: 'sales', config: {} }],
+        dashboardsLoading: true,
+        dashboardsProjectId: 'project-1',
+      })
+    );
+    renderProject('/project/sales');
+    expect(screen.queryByTestId('loading')).not.toBeInTheDocument();
+    expect(screen.getByTestId('dashboard')).toBeInTheDocument();
+  });
+
+  it('shows loading when the dashboards held are another project\'s', () => {
+    mockStore(buildState({ dashboardsLoading: true, dashboardsProjectId: 'other' }));
+    renderProject();
+    expect(screen.getByTestId('loading')).toBeInTheDocument();
+  });
+
   it('renders a loading indicator while dashboards are loading', () => {
     mockStore(buildState({ dashboardsLoading: true }));
     renderProject();
