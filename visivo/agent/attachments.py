@@ -358,7 +358,7 @@ def _save_handler(app, arguments):
     )
     return {
         "file": saved,
-        "next": f"Use '{saved['path']}' as the file of a csv source.",
+        "next": f"Use '{saved['path']}' as the `file` of a source with `type: file`.",
     }
 
 

@@ -32,6 +32,7 @@ class BaseDuckdbSource(Source):
 
     This includes:
     - DuckDB database files
+    - Any data file DuckDB reads (via ``FileSource``)
     - CSV files (via DuckDB's read_csv_auto)
     - Excel files (via DuckDB's read_xlsx)
     """
@@ -227,7 +228,7 @@ class BaseDuckdbSource(Source):
 
         ``table_names`` matches a bare table name, ``schema.table`` or the full path.
         """
-        # CSV and Excel sources create views, not tables, so both are listed.
+        # File sources create views, not tables, so both are listed.
         try:
             tables_result = connection.execute(f"""
                 SELECT table_catalog, table_schema, table_name FROM (

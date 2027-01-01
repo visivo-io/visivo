@@ -36,6 +36,14 @@ const EyeSlashIcon = () => (
   </svg>
 );
 
+// Last extension only: 'gz' and 'zst' find compressed CSV and JSON files.
+// Keep in step with FILE_FORMATS in visivo/models/sources/file_formats.py.
+export const DATA_FILE_EXTENSIONS = [
+  ...['csv', 'tsv', 'tab', 'txt', 'xlsx', 'parquet', 'pq', 'json', 'jsonl', 'ndjson'],
+  ...['avro', 'vortex', 'geojson', 'geojsonl', 'topojson', 'gpkg', 'kml', 'fgb', 'gml', 'gpx'],
+  ...['shp', 'gz', 'zst'],
+];
+
 // Schema definitions for each source type
 // Based on backend Pydantic models in visivo/models/sources/
 const SOURCE_SCHEMAS = {
@@ -112,6 +120,18 @@ const SOURCE_SCHEMAS = {
       },
     ],
   },
+  file: {
+    fields: [
+      {
+        name: 'file',
+        label: 'File',
+        type: 'file',
+        extensions: DATA_FILE_EXTENSIONS,
+        required: true,
+        placeholder: 'path/to/data.parquet',
+      },
+    ],
+  },
   csv: {
     fields: [
       {
@@ -145,13 +165,13 @@ const SOURCE_SCHEMAS = {
       { name: 'connection_pool_size', label: 'Connection Pool Size', type: 'number', default: 1 },
     ],
   },
-  excel: {
+  xls: {
     fields: [
       {
         name: 'file',
         label: 'Excel File',
         type: 'file',
-        extensions: ['xlsx', 'xls'],
+        extensions: ['xlsx'],
         required: true,
         placeholder: 'path/to/data.xlsx',
       },

@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import SourceTypeSelector, { SOURCE_TYPES } from './SourceTypeSelector';
+import SourceTypeSelector, { SOURCE_TYPES, sourceTypeOptions } from './SourceTypeSelector';
 
 const openMenu = () => {
   const combo = within(screen.getByTestId('source-type-select')).getByRole('combobox');
@@ -46,9 +46,18 @@ describe('SourceTypeSelector', () => {
     const onChange = jest.fn();
     render(<SourceTypeSelector value="" onChange={onChange} />);
     const combo = openMenu();
-    fireEvent.change(combo, { target: { value: 'CSV' } });
-    expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual(['CSV']);
+    fireEvent.change(combo, { target: { value: 'File' } });
+    expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual(['File']);
     fireEvent.keyDown(combo, { key: 'Enter', keyCode: 13 });
-    expect(onChange).toHaveBeenCalledWith('csv');
+    expect(onChange).toHaveBeenCalledWith('file');
+  });
+
+  it.each([
+    ['csv', 'CSV'],
+    ['xls', 'Excel'],
+  ])('offers %s only to a source that already has it', (value, label) => {
+    expect(sourceTypeOptions('').map(o => o.label)).not.toContain(label);
+    render(<SourceTypeSelector value={value} onChange={jest.fn()} />);
+    expect(screen.getByText(label)).toBeInTheDocument();
   });
 });

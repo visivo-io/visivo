@@ -103,6 +103,8 @@ class TestFileSeedModel:
             ("a.parquet", "parquet"),
             ("a.ndjson", "json"),
             ("a.xlsx", "xlsx"),
+            ("a.csv.gz", "csv"),
+            ("a.json.zst", "json"),
         ],
     )
     def test_format_comes_from_the_extension(self, file, expected):
@@ -111,7 +113,7 @@ class TestFileSeedModel:
     def test_format_overrides_the_extension(self):
         assert Seed(file="export.dat", table_name="t", format="csv").file_format() == "csv"
 
-    @pytest.mark.parametrize("file", ["export.dat", "old.xls"])
+    @pytest.mark.parametrize("file", ["export.dat", "old.xls", "a.parquet.gz"])
     def test_an_unknown_extension_needs_a_format(self, file):
         with pytest.raises(ValidationError, match="Set `format`"):
             Seed(file=file, table_name="t")

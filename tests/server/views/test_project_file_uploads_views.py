@@ -61,7 +61,7 @@ def test_an_upload_lands_byte_for_byte_in_files_and_is_listed_with_its_version(c
 
     listing = client.get("/api/project-files/").get_json()
     assert listing["files"] == [file]
-    assert listing["formats"][0]["extensions"] == [".csv", ".tsv"]
+    assert listing["formats"][0]["extensions"][:2] == [".csv", ".tsv"]
 
 
 def test_create_answers_the_reserved_path_and_a_local_put_transfer(client):
@@ -149,7 +149,7 @@ def test_a_malformed_create_is_an_invalid_request(client, body):
 
 
 def test_an_unlisted_extension_is_unsupported(client):
-    response = start_upload(client, "events.parquet")
+    response = start_upload(client, "events.pdf")
 
     assert response.status_code == 400
     assert response.get_json()["code"] == "unsupported_format"
@@ -296,11 +296,48 @@ def _sqlite_bytes(tmp_path):
     return path.read_bytes()
 
 
+def _copied_bytes(filename, options):
+    def make(tmp_path):
+        import duckdb
+
+        needs = {"avro": "avro", "vortex": "vortex", "gpkg": "spatial"}
+        path = tmp_path / filename
+        with duckdb.connect() as connection:
+            extension = needs.get(filename.rpartition(".")[2])
+            if extension:
+                connection.execute(f"INSTALL {extension}")
+                connection.execute(f"LOAD {extension}")
+            connection.execute(
+                "COPY (SELECT * FROM (VALUES ('West', 12), ('East', 7), ('North', 3)) "
+                f"t(region, units)) TO '{path}' ({options})"
+            )
+        return path.read_bytes()
+
+    return make
+
+
 @pytest.mark.parametrize(
     "filename, make, config, query",
     [
-        ("sales.csv", lambda _: CSV, {"type": "csv", "file": None}, 'SELECT * FROM "sales"'),
-        ("sales.xlsx", _xlsx_bytes, {"type": "xls", "file": None}, 'SELECT * FROM "sales"'),
+        ("sales.csv", lambda _: CSV, {"type": "file", "file": None}, 'SELECT * FROM "sales"'),
+        ("sales.xlsx", _xlsx_bytes, {"type": "file", "file": None}, 'SELECT * FROM "sales"'),
+        *(
+            (
+                filename,
+                _copied_bytes(filename, options),
+                {"type": "file", "file": None},
+                "SELECT * FROM sales",
+            )
+            for filename, options in {
+                "sales.csv.gz": "FORMAT csv, HEADER, COMPRESSION gzip",
+                "sales.parquet": "FORMAT parquet",
+                "sales.json": "FORMAT json, ARRAY true",
+                "sales.ndjson": "FORMAT json",
+                "sales.avro": "FORMAT avro",
+                "sales.vortex": "FORMAT vortex",
+                "sales.gpkg": "FORMAT gdal, DRIVER 'GPKG'",
+            }.items()
+        ),
         (
             "sales.duckdb",
             _duckdb_bytes,
@@ -340,3 +377,21 @@ def test_each_listed_format_uploads_and_reads_as_its_source_type(
         ("North", 3),
         ("West", 12),
     ]
+
+
+def test_a_second_compressed_upload_keeps_its_whole_extension(client):
+    import gzip
+
+    body = gzip.compress(CSV)
+    assert upload(client, "sales.csv.gz", body)["path"] == "files/sales.csv.gz"
+    second = upload(client, "sales.csv.gz", body)
+    assert second["path"] == "files/sales-2.csv.gz"
+    assert second["format"] == "csv"
+
+
+@pytest.mark.parametrize("filename", ["roads.shp", "table.lance", "backup.tar.gz", "notes.txt"])
+def test_a_file_that_cannot_stand_alone_or_be_read_is_refused(client, filename):
+    response = client.post("/api/project-files/uploads/", json={"filename": filename, "size": 1})
+    assert response.status_code == 400
+    assert response.get_json()["code"] == "unsupported_format"
+    assert ".parquet" in response.get_json()["error"]

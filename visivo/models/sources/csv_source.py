@@ -1,7 +1,7 @@
 from typing import Literal, Optional, Dict, List, Any
 from visivo.models.sources.base_duckdb_source import BaseDuckdbSource
 from visivo.models.sources.project_root import resolve_project_path
-from visivo.models.sources.seed import sql_string_literal
+from visivo.models.sources.file_formats import sql_string_literal
 from visivo.models.sources.tidy_columns import select_list
 from pydantic import Field
 import click

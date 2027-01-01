@@ -968,6 +968,7 @@ _REF_RESOLVING_FLOORS = {
     "visivo/models/project.py": 1,
     "visivo/models/sources/csv_source.py": 1,
     "visivo/models/sources/excel_source.py": 1,
+    "visivo/models/sources/file_source.py": 1,
     "visivo/models/sources/seed.py": 2,
 }
 

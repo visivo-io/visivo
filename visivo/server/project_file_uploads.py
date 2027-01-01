@@ -8,8 +8,9 @@ import tempfile
 import threading
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Dict, Optional
+from typing import Dict, Optional, Tuple
 
+from visivo.models.sources.file_formats import FILE_FORMATS, extension_in
 from visivo.server.project_files import MAX_BYTES
 
 FILES_DIR = "files"
@@ -17,21 +18,19 @@ UPLOAD_TTL = timedelta(hours=1)
 CHUNK_BYTES = 1024 * 1024
 MAX_FILENAME = 120
 
+_OPTION_NAMES = {"has_header": "header"}
+
 FORMATS = [
     {
-        "format": "csv",
-        "label": "CSV",
-        "extensions": [".csv", ".tsv"],
-        "source_type": "csv",
-        "options": ["header", "delimiter", "encoding"],
-    },
-    {
-        "format": "xlsx",
-        "label": "Excel",
-        "extensions": [".xlsx"],
-        "source_type": "xls",
-        "options": ["sheet", "header"],
-    },
+        "format": file_format.name,
+        "label": file_format.label,
+        "extensions": list(file_format.upload_extensions),
+        "source_type": "file",
+        "options": [_OPTION_NAMES.get(option, option) for option in file_format.options],
+    }
+    for file_format in FILE_FORMATS.values()
+    if file_format.upload_extensions
+] + [
     {
         "format": "duckdb",
         "label": "DuckDB",
@@ -47,6 +46,7 @@ FORMATS = [
         "options": [],
     },
 ]
+_EXTENSIONS = tuple(extension for f in FORMATS for extension in f["extensions"])
 
 
 class UploadError(Exception):
@@ -58,13 +58,21 @@ class UploadError(Exception):
 
 
 def format_for(filename: str) -> Optional[dict]:
-    extension = os.path.splitext(filename)[1].lower()
+    extension = extension_in(filename, _EXTENSIONS)
     return next((f for f in FORMATS if extension in f["extensions"]), None)
+
+
+def split_extension(filename: str) -> Tuple[str, str]:
+    """``os.path.splitext``, with ``.csv.gz`` as one extension."""
+    extension = extension_in(filename, _EXTENSIONS)
+    if extension is None:
+        return os.path.splitext(filename)
+    return filename[: -len(extension)], filename[-len(extension) :]
 
 
 def sanitize_filename(filename: str) -> str:
     name = os.path.basename(str(filename).replace("\\", "/"))
-    stem, extension = os.path.splitext(name)
+    stem, extension = split_extension(name)
     stem = re.sub(r"[^A-Za-z0-9._-]", "_", stem).lstrip(".") or "file"
     extension = re.sub(r"[^A-Za-z0-9.]", "_", extension.lower())
     return stem[: MAX_FILENAME - len(extension)] + extension
@@ -123,7 +131,7 @@ class ProjectFileStore:
         return {u.path for u in self._uploads.values() if u.file is None and not u.expired}
 
     def _free_path(self, filename: str) -> str:
-        stem, extension = os.path.splitext(filename)
+        stem, extension = split_extension(filename)
         reserved = self._reserved_paths()
         files_dir = self._files_dir()
         candidate, number = filename, 1
@@ -164,7 +172,8 @@ class ProjectFileStore:
             raise UploadError("sha256 must be 64 hexadecimal characters.", "invalid_request", 400)
         if format_for(filename) is None:
             raise UploadError(
-                f"Visivo cannot import {os.path.basename(filename)} yet. Use a CSV file.",
+                f"Visivo cannot import {os.path.basename(filename)} yet. "
+                f"Use one of {', '.join(_EXTENSIONS)}.",
                 "unsupported_format",
                 400,
             )

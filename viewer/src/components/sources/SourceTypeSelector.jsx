@@ -15,7 +15,18 @@ export const SOURCE_TYPES = [
   { value: 'clickhouse', label: 'ClickHouse' },
   { value: 'duckdb', label: 'DuckDB' },
   { value: 'sqlite', label: 'SQLite' },
+  { value: 'file', label: 'File' },
+];
+
+// Still readable, but a new source uses 'file'.
+const REPLACED_SOURCE_TYPES = [
   { value: 'csv', label: 'CSV' },
+  { value: 'xls', label: 'Excel' },
+];
+
+export const sourceTypeOptions = current => [
+  ...SOURCE_TYPES,
+  ...REPLACED_SOURCE_TYPES.filter(({ value }) => value === current),
 ];
 
 const SourceTypeSelector = ({ value, onChange, disabled = false }) => {
@@ -26,7 +37,7 @@ const SourceTypeSelector = ({ value, onChange, disabled = false }) => {
         aria-label="Source Type"
         placeholder="Select source type..."
         value={value || ''}
-        options={SOURCE_TYPES}
+        options={sourceTypeOptions(value)}
         onChange={v => onChange(v || '')}
         disabled={disabled}
         isSearchable
