@@ -44,10 +44,8 @@ test.describe('View | Edit bar', () => {
     await expect(current(page)).toHaveText('View');
   });
 
-  test('the Agent button is pressed on the agent page, where neither mode is', async ({ page }) => {
-    await page.goto('/project');
-    await page.getByTestId('top-nav-agent').click();
-    await page.waitForURL('**/agent**');
+  test('the Agent button is current on the agent page, where neither mode is', async ({ page }) => {
+    await page.goto('/agent');
     await expect(page.getByTestId('top-nav-agent')).toHaveAttribute('aria-current', 'page');
     await expect(current(page)).toHaveCount(0);
   });

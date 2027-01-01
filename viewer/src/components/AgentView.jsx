@@ -13,6 +13,7 @@ import { useConversationRoute } from './agent/useConversationRoute';
 import ConversationList from './agent/ConversationList';
 import { useContainerWidth } from './agent/useContainerWidth';
 import { AgentEmbedContext } from './agent/embeds/AgentEmbedContext';
+import { embedPolicy } from './agent/embeds/embedPolicy';
 import {
   FIRST_SESSION_PARAM,
   firstSessionPending,
@@ -85,25 +86,12 @@ function FirstSession({ source }) {
 }
 
 const CONVERSATIONS_PAGE = { label: 'Conversations', path: '/agent' };
-// Below this the list and the conversation take turns: a phone, or the agent
-// column at the side of the app.
+// Below this the list and the conversation take turns.
 export const NARROW_WIDTH = 720;
-
-// What a reply may show in place. Wide, every kind of object. Narrow, only
-// what costs no query: a run's state and a dashboard's picture.
-const MAX_LIVE_CARDS = 6;
-const WIDE_CARDS = new Set(['chart', 'table', 'insight', 'model', 'dashboard', 'run']);
-const NARROW_CARDS = new Set(['dashboard', 'run']);
-
-export const embedPolicy = narrow => {
-  const kinds = narrow ? NARROW_CARDS : WIDE_CARDS;
-  return { embed: ref => kinds.has(ref.type), maxLive: MAX_LIVE_CARDS, exclude: [] };
-};
 
 /**
  * The Conversations page: the person's conversations on this project beside
- * the open one. The layout follows the page's own width, not the window's, so
- * the same component fits the agent column.
+ * the open one. The layout follows the page's own width, not the window's.
  */
 const AgentView = ({ layout } = {}) => {
   const [searchParams] = useSearchParams();

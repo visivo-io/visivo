@@ -234,3 +234,44 @@ describe('rename and delete', () => {
     expect(store.getState().agentSession).toBeNull();
   });
 });
+
+describe('the column', () => {
+  const settle = async turn => {
+    const _refreshNamedChildren = jest.fn();
+    store = makeStore({ _refreshNamedChildren });
+    fetchAgentSession
+      .mockResolvedValueOnce(conversation('a', 'running'))
+      .mockResolvedValue(conversation('a', 'succeeded', { transcript: [turn] }));
+    await store.getState().agentOpen('a');
+    await flush();
+    jest.advanceTimersByTime(1000);
+    await flush();
+    expect(store.getState().agentSession.state).toBe('succeeded');
+    return _refreshNamedChildren;
+  };
+  const call = (tool, outcome = 'ok') => ({ kind: 'action', action: { tool, outcome } });
+
+  it('refreshes the page beside it once a turn that wrote has ended', async () => {
+    expect(await settle({ items: [call('write_chart')] })).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['only read', call('read_chart')],
+    ['failed to write', call('write_chart', 'error')],
+  ])('leaves the page alone after a turn that %s', async (_, item) => {
+    expect(await settle({ items: [item] })).not.toHaveBeenCalled();
+  });
+
+  it('remembers open across a reload, and takes the keyboard only when opened by hand', () => {
+    store.getState().setAgentColumnOpen(true);
+    expect(store.getState().takeAgentColumnFocus()).toBe(true);
+    expect(store.getState().takeAgentColumnFocus()).toBe(false);
+
+    const reloaded = makeStore();
+    expect(reloaded.getState().agentColumnOpen).toBe(true);
+    expect(reloaded.getState().takeAgentColumnFocus()).toBe(false);
+
+    store.getState().setAgentColumnOpen(false);
+    expect(makeStore().getState().agentColumnOpen).toBe(false);
+  });
+});

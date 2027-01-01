@@ -16,13 +16,14 @@ import { hasCompletedOnboarding } from './onboarding/onboardingState';
 import { useRunPolling } from '../hooks/useRunPolling';
 import { useState, useEffect } from 'react';
 import useAuthorization from '../hooks/useAuthorization';
+import AgentColumnLayout from './agent/AgentColumnLayout';
+import { useAgentColumn } from './agent/useAgentColumn';
 
 const Home = () => {
   const error = useLoaderData();
   const location = useLocation();
   const isRoot = location.pathname === '/';
-  // The agent guides onboarding itself there, so the checklist would compete.
-  const isAgent = location.pathname === '/agent' || location.pathname.startsWith('/agent/');
+  const agentColumn = useAgentColumn();
   const isProject = location.pathname.startsWith('/project');
   const [isDeployOpen, setIsDeployOpen] = useState(false);
   // One idea of "authorized", shared with the Agent tab and the deploy modal.
@@ -70,6 +71,8 @@ const Home = () => {
   }, [projectId, fetchCapabilities, checkCommitStatus]);
 
   const viewOnly = Boolean(capabilities) && !capabilities.is_draft;
+  // The agent guides onboarding itself, so the checklist would compete.
+  const agentShown = agentColumn.onAgentPage || (agentColumn.open && !viewOnly);
   const viewOnlyBar = viewOnly
     ? { modes: [{ id: 'view', label: 'View', to: '/project' }], activeMode: 'view', agent: null }
     : {};
@@ -113,6 +116,7 @@ const Home = () => {
         onDiscardAll={onDiscardAll}
         hasUncommittedChanges={hasUncommittedChanges}
         commitCount={pendingCount}
+        agent={agentColumn.button}
         {...viewOnlyBar}
         branchControls={<BranchingControls />}
         // The menu's first item is either "Open Cloud Account" or "Authorize",
@@ -128,7 +132,7 @@ const Home = () => {
       <DeployModal isOpen={isDeployOpen} setIsOpen={setIsDeployOpen} />
       <CommitModal />
       {ConfirmDialog}
-      <div>
+      <AgentColumnLayout available={!viewOnly}>
         {isProject && (
           <div className="flex flex-row justify-end items-center whitespace-nowrap py-1">
             <ProjectHistory />
@@ -136,9 +140,9 @@ const Home = () => {
         )}
         {error && error.message && <Error>{error.message}</Error>}
         {isRoot ? <Navigate to="/project" replace /> : <Outlet />}
-      </div>
-      {!isAgent && <OnboardingChecklist />}
-      {!isAgent && <OnboardingCoach />}
+      </AgentColumnLayout>
+      {!agentShown && <OnboardingChecklist />}
+      {!agentShown && <OnboardingCoach />}
       <ProjectVisitTracker />
     </div>
   );

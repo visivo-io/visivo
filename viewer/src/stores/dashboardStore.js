@@ -52,7 +52,12 @@ const createDashboardSlice = (set, get) => ({
       // A refetch is server truth — the in-memory working copy (and any
       // captured baseline, #46) is replaced wholesale, so drop every baseline
       // to keep a stale one from reporting false dirtiness on the fresh config.
-      set({ dashboards: data.dashboards || [], dashboardsLoading: false, dashboardBaselines: {} });
+      set({
+        dashboards: data.dashboards || [],
+        dashboardsProjectId: projectId,
+        dashboardsLoading: false,
+        dashboardBaselines: {},
+      });
       // …then re-apply any UNSAVED working copy still valid for this server
       // state, so an open editing session survives both a reload and an
       // unrelated mid-edit refetch.

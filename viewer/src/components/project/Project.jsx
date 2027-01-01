@@ -58,6 +58,7 @@ function Project() {
   const project = useStore(state => state.project);
   const dashboards = useStore(state => state.dashboards);
   const dashboardsLoading = useStore(state => state.dashboardsLoading);
+  const dashboardsProjectId = useStore(state => state.dashboardsProjectId);
   const fetchDashboards = useStore(state => state.fetchDashboards);
 
   // Filtering state from store
@@ -110,8 +111,9 @@ function Project() {
     }
   }, [dashboardsList, dashboardName, projectDefaults, initializeDashboardView]);
 
-  // Loading state
-  if (dashboardsLoading) {
+  // Only for a first load: a refetch keeps the open dashboard, its inputs and
+  // its scroll position on screen.
+  if (dashboardsLoading && dashboardsProjectId !== project?.id) {
     return <Loading />;
   }
 

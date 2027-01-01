@@ -47,7 +47,12 @@ afterEach(() => {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  useStore.setState({ agentSession: null, agentConversations: [], agentPollError: null });
+  useStore.setState({
+    agentSession: null,
+    agentConversations: [],
+    agentPollError: null,
+    _refreshNamedChildren: jest.fn(),
+  });
   // The default for every test that is not about resuming: this project has
   // no earlier conversation.
   listAgentSessions.mockResolvedValue([]);
