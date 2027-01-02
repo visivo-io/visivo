@@ -83,20 +83,22 @@ serves them too (VIS-1755).
 {
   "format": "csv",
   "label": "CSV",
-  "extensions": [".csv", ".tsv"],
-  "source_type": "csv",
+  "extensions": [".csv", ".tsv", ".csv.gz", ".csv.zst", ".tsv.gz", ".tsv.zst"],
+  "source_type": "file",
   "options": ["header", "delimiter", "encoding"]
 }
 ```
 
-`source_type` is the source the viewer creates for the file: `csv` for CSV and TSV files, `xls`
-for an `.xlsx` workbook, and the file's own type for a `.duckdb` or `.sqlite` database. The
+`source_type` is the source the viewer creates for the file: `file` for a data file, and the
+file's own type for a `.duckdb` or `.sqlite` database. An extension can have two parts, such as
+`.csv.gz`; the longest listed extension that a name ends with decides its format. The
 viewer puts the path in `file` for a file source and in `database` for a database file. `options`
 are the reader settings that source type takes. A server lists a format only when it can read it,
-and the viewer accepts exactly the extensions listed. The target set is CSV, Parquet, Lance, XLSX,
-DuckDB and SQLite; each joins the list when a real fixture test passes. Studio lists CSV, XLSX,
-DuckDB (`.duckdb`) and SQLite (`.sqlite`, `.sqlite3`). `.db` is not listed, because DuckDB and
-SQLite both use it.
+and the viewer accepts exactly the extensions listed. Each format joins the list when a real
+fixture test passes. Both servers list CSV, XLSX, Parquet, JSON, Avro, Vortex, geospatial files,
+DuckDB (`.duckdb`) and SQLite (`.sqlite`, `.sqlite3`). An upload is one file, so Lance, Delta Lake
+and Iceberg tables (directories) and `.shp` (which needs the files beside it) are not listed.
+`.db` is not listed, because DuckDB and SQLite both use it.
 
 ## Routes
 
@@ -170,8 +172,7 @@ There is no import route. After `complete`, the viewer creates the source with t
 source uses:
 
 1. It picks a free source name and builds the config from the file's `path` and its format's
-   `source_type`, for example `{"name": "sales_q3", "type": "csv", "file": "files/sales_q3.csv"}`.
-   A `.tsv` file also sets `"delimiter": "\t"`.
+   `source_type`, for example `{"name": "sales_q3", "type": "file", "file": "files/sales_q3.csv"}`.
 2. It saves the config as a draft with `POST /api/sources/{name}/`. Nothing is committed.
 3. It may check that the file reads with `POST /api/source-connections/`.
 

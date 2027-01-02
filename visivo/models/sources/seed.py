@@ -3,32 +3,23 @@ import glob
 import io
 import os
 import re
-from typing import List, Literal, Optional
+from typing import List, Literal, Optional, get_args
 
 import click
 from pydantic import Field, model_validator
 
 from visivo.models.base.base_model import BaseModel
 from visivo.models.models.model import TableModelName
+from visivo.models.sources.file_formats import (
+    FILE_FORMATS,
+    default_delimiter,
+    format_for_path,
+    load_duckdb_extension,
+    sql_string_literal,
+)
 
 SeedFormat = Literal["csv", "parquet", "json", "xlsx"]
-
-_FORMAT_BY_EXTENSION = {
-    "csv": "csv",
-    "tsv": "csv",
-    "tab": "csv",
-    "txt": "csv",
-    "parquet": "parquet",
-    "pq": "parquet",
-    "json": "json",
-    "jsonl": "json",
-    "ndjson": "json",
-    "xlsx": "xlsx",
-}
-
-
-def sql_string_literal(value: str) -> str:
-    return "'" + str(value).replace("'", "''") + "'"
+_SEED_FORMATS = get_args(SeedFormat)
 
 
 def table_name_for_file(file: str) -> Optional[str]:
@@ -287,10 +278,8 @@ class Seed(BaseModel):
     def file_format(self) -> Optional[str]:
         if self.format:
             return self.format
-        extension = os.path.splitext(self.file or "")[1].lstrip(".").lower()
-        if extension == "xls":
-            return None
-        return _FORMAT_BY_EXTENSION.get(extension)
+        file_format = format_for_path(self.file or "")
+        return file_format.name if file_format and file_format.name in _SEED_FORMATS else None
 
     def resolve_file(self, working_dir: Optional[str] = None) -> str:
         if os.path.isabs(self.file):
@@ -309,8 +298,8 @@ class Seed(BaseModel):
         options = [sql_string_literal(path)]
         if file_format == "csv":
             delimiter = self.delimiter
-            if delimiter is None and os.path.splitext(self.file)[1].lower() in (".tsv", ".tab"):
-                delimiter = "\t"
+            if delimiter is None:
+                delimiter = default_delimiter(self.file)
             if delimiter is not None:
                 options.append(f"delim = {sql_string_literal(delimiter)}")
             if self.has_header is not None:
@@ -322,26 +311,13 @@ class Seed(BaseModel):
                 options.append(f"header = {str(self.has_header).lower()}")
         if self.union_by_name is not None:
             options.append(f"union_by_name = {str(self.union_by_name).lower()}")
-        function = {
-            "csv": "read_csv",
-            "parquet": "read_parquet",
-            "json": "read_json",
-            "xlsx": "read_xlsx",
-        }[file_format]
-        return f"{function}({', '.join(options)})"
+        return f"{FILE_FORMATS[file_format].reader}({', '.join(options)})"
 
     def prepare_connection(self, connection):
         """Load the DuckDB extension this seed's reader needs."""
-        if self.file_format() != "xlsx":
-            return
-        try:
-            connection.execute("INSTALL excel")
-            connection.execute("LOAD excel")
-        except Exception as err:
-            raise click.ClickException(
-                f"Seed {self.table_name} reads an Excel file, which needs DuckDB's excel "
-                f"extension. It could not be installed: {err}"
-            )
+        load_duckdb_extension(
+            connection, FILE_FORMATS[self.file_format()], f"Seed {self.table_name}"
+        )
 
     def validate_stream_is_csv(self, stream: io.StringIO):
         try:

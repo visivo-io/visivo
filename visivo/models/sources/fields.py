@@ -5,6 +5,7 @@ from visivo.models.base.base_model import ContextStringType, RefStringType
 from visivo.models.base.context_string import CONTEXT_STRING_VALUE_PATTERN
 from visivo.models.sources.csv_source import CSVFileSource
 from visivo.models.sources.excel_source import ExcelFileSource
+from visivo.models.sources.file_source import FileSource
 from visivo.models.sources.mysql_source import MysqlSource
 from visivo.models.sources.postgresql_source import PostgresqlSource
 from visivo.models.sources.redshift_source import RedshiftSource
@@ -38,6 +39,7 @@ SourceField = Annotated[
         Annotated[BigQuerySource, Tag("bigquery")],
         Annotated[RedshiftSource, Tag("redshift")],
         Annotated[DuckdbSource, Tag("duckdb")],
+        Annotated[FileSource, Tag("file")],
         Annotated[CSVFileSource, Tag("csv")],
         Annotated[ExcelFileSource, Tag("xls")],
         Annotated[ClickhouseSource, Tag("clickhouse")],
@@ -56,6 +58,7 @@ SourceRefField = Annotated[
         Annotated[BigQuerySource, Tag("bigquery")],
         Annotated[RedshiftSource, Tag("redshift")],
         Annotated[DuckdbSource, Tag("duckdb")],
+        Annotated[FileSource, Tag("file")],
         Annotated[CSVFileSource, Tag("csv")],
         Annotated[ExcelFileSource, Tag("xls")],
         Annotated[ClickhouseSource, Tag("clickhouse")],

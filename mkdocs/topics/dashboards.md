@@ -36,7 +36,7 @@ sources:
 
 This guide uses DuckDB from here to the end: it is a single file, so there is nothing to
 start and every step below runs as written. See [Source Types](source-types.md) for
-PostgreSQL, Snowflake, BigQuery, SQLite, CSV, and the rest.
+PostgreSQL, Snowflake, BigQuery, SQLite, data files, and the rest.
 
 ## Step 2 — a Model
 

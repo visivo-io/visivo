@@ -275,6 +275,8 @@ nav:
                               - reference/configuration/Sources/DuckdbSource/Database/DuckLake/DuckLakePostgresCatalog/index.md
                   - Seed:
                       - reference/configuration/Sources/DuckdbSource/Seed/index.md
+              - FileSource:
+                  - reference/configuration/Sources/FileSource/index.md
               - CSVFileSource:
                   - reference/configuration/Sources/CSVFileSource/index.md
               - ExcelFileSource:

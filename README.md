@@ -163,7 +163,7 @@ The server offers `list_*`, `get_*`, `validate_*` and `write_*` for every projec
 
 ## Everything else in the box
 
-- **Sources:** PostgreSQL, MySQL, SQLite, Snowflake, BigQuery, Redshift, ClickHouse, DuckDB, CSV and Excel files. One dashboard can read from several.
+- **Sources:** PostgreSQL, MySQL, SQLite, Snowflake, BigQuery, Redshift, ClickHouse, DuckDB, and data files: CSV, Parquet, JSON, Excel, Avro and geospatial. One dashboard can read from several.
 - **48 chart types**, every Plotly trace: bar, line, scatter, pie, indicator (KPI), heatmap, histogram, box, candlestick, sankey, funnel, treemap, choropleth and mapbox maps, 3D, and more. Plus tables with pivots, cell formatting and paging, and markdown.
 - **dbt™ integration:** a `dbt:` block turns your dbt models and targets into Visivo models and sources (`visivo dbt` refreshes them).
 - **Themes:** built-in light and dark modes with a viewer toggle, a `theme:` block for colorway, fonts and surfaces, and a `plotly_layout` escape hatch.

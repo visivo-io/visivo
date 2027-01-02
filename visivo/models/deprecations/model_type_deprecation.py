@@ -9,11 +9,9 @@ A local merge model (a model with ``models:``) is reported but never rewritten �
 folding several models' SQL into one is a judgement call, not a mechanical edit.
 """
 
-import io
 import re
-from typing import TYPE_CHECKING, List, Optional, Tuple
+from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 
-from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
 
 from visivo.models.deprecations.base_deprecation import (
@@ -22,33 +20,24 @@ from visivo.models.deprecations.base_deprecation import (
     RewriteAction,
     UnmigratableWarning,
 )
-from visivo.utils import list_all_ymls_in_dir
+from visivo.models.deprecations.yaml_rewrites import (
+    project_files,
+    rewrite_markdown_text,
+    rewrite_project_files,
+    rewrite_yaml_text,
+    round_trip_yaml,
+    yaml_bodies,
+)
 
 if TYPE_CHECKING:
     from visivo.models.project import Project
 
 SEED_DATABASE_DIR = "target/seeds"
 
-# ```yaml / ```yml fenced blocks in markdown, capturing the block body. The
-# fence may be indented — mkdocs nests them inside tabbed content — so the
-# indent is captured and the closing fence must match it.
-MARKDOWN_YAML_FENCE = re.compile(
-    r"(?P<indent>[ \t]*)(?P<open>```ya?ml[^\n]*\n)(?P<body>.*?)(?P<close>^(?P=indent)```)",
-    re.M | re.S,
-)
-
 LOCAL_MERGE_GUIDANCE = (
     "rewrite as a sql model whose own SQL does the join, with every input "
     "seeded onto one shared source"
 )
-
-
-def _yaml():
-    yaml = YAML()
-    yaml.preserve_quotes = True
-    yaml.width = 4096  # don't re-wrap long scalars
-    yaml.indent(mapping=2, sequence=4, offset=2)
-    return yaml
 
 
 def _slugify(name: str) -> str:
@@ -184,57 +173,14 @@ def migrate_yaml_text(
     text: str, taken_names: Optional[set] = None
 ) -> Optional[Tuple[str, List[str]]]:
     """Rewrite csv script models in a YAML string. Returns None when unchanged."""
-    yaml = _yaml()
-    try:
-        document = yaml.load(text)
-    except Exception:
-        return None
-
-    descriptions = migrate_document(document, taken_names)
-    if not descriptions:
-        return None
-
-    stream = io.StringIO()
-    yaml.dump(document, stream)
-    return stream.getvalue(), descriptions
-
-
-def _dedent(text: str, indent: str) -> str:
-    if not indent:
-        return text
-    return "".join(
-        line[len(indent) :] if line.startswith(indent) else line
-        for line in text.splitlines(keepends=True)
-    )
-
-
-def _indent(text: str, indent: str) -> str:
-    if not indent:
-        return text
-    return "".join(
-        f"{indent}{line}" if line.strip() else line for line in text.splitlines(keepends=True)
-    )
+    return rewrite_yaml_text(text, lambda document: migrate_document(document, taken_names))
 
 
 def migrate_markdown_text(
     text: str, taken_names: Optional[set] = None
 ) -> Optional[Tuple[str, List[str]]]:
     """Rewrite csv script models inside every yaml fence of a markdown string."""
-    descriptions = []
-
-    def replace(match):
-        indent = match.group("indent")
-        migrated = migrate_yaml_text(_dedent(match.group("body"), indent), taken_names)
-        if not migrated:
-            return match.group(0)
-        body, block_descriptions = migrated
-        descriptions.extend(block_descriptions)
-        return f"{indent}{match.group('open')}{_indent(body, indent)}{match.group('close')}"
-
-    result = MARKDOWN_YAML_FENCE.sub(replace, text)
-    if not descriptions:
-        return None
-    return result, descriptions
+    return rewrite_markdown_text(text, lambda document: migrate_document(document, taken_names))
 
 
 def _local_merge_names(document) -> List[str]:
@@ -256,40 +202,16 @@ class ModelTypeDeprecationChecker(BaseDeprecationChecker):
     def can_migrate(self) -> bool:
         return True
 
-    def _files(self, working_dir: str, include_markdown: bool):
-        for path in list_all_ymls_in_dir(working_dir):
-            yield path, False
-        if include_markdown:
-            import os
-
-            for root, _dirs, files in os.walk(working_dir):
-                if any(part.startswith(".") for part in root.split(os.sep)):
-                    continue
-                for name in files:
-                    if name.endswith(".md"):
-                        yield os.path.join(root, name), True
-
-    def _taken_names(self, working_dir: str, include_markdown: bool) -> set:
+    def _taken_names(self, working_dir: str, include_markdown: bool, contents=None) -> set:
         """Every name already used anywhere in the project.
 
         Collected up front, across all files, so generated source names collide
         with neither an existing object nor another file's generated name.
         """
-        yaml = _yaml()
+        yaml = round_trip_yaml()
         taken = set()
-        for path, is_markdown in self._files(working_dir, include_markdown):
-            try:
-                with open(path, "r") as file:
-                    text = file.read()
-            except (OSError, UnicodeDecodeError):
-                continue
-
-            bodies = (
-                [match.group("body") for match in MARKDOWN_YAML_FENCE.finditer(text)]
-                if is_markdown
-                else [text]
-            )
-            for body in bodies:
+        for _path, text, is_markdown in project_files(working_dir, include_markdown, contents):
+            for body in yaml_bodies(text, is_markdown):
                 try:
                     collect_names(yaml.load(body), taken)
                 except Exception:
@@ -297,49 +219,26 @@ class ModelTypeDeprecationChecker(BaseDeprecationChecker):
         return taken
 
     def get_rewrites_from_files(
-        self, working_dir: str, include_markdown: bool = False
+        self,
+        working_dir: str,
+        include_markdown: bool = False,
+        contents: Optional[Dict[str, str]] = None,
     ) -> List[RewriteAction]:
-        rewrites = []
-        taken_names = self._taken_names(working_dir, include_markdown)
-        for path, is_markdown in self._files(working_dir, include_markdown):
-            try:
-                with open(path, "r") as file:
-                    text = file.read()
-            except (OSError, UnicodeDecodeError):
-                continue
-
-            migrated = (
-                migrate_markdown_text(text, taken_names)
-                if is_markdown
-                else migrate_yaml_text(text, taken_names)
-            )
-            if migrated:
-                new_content, descriptions = migrated
-                rewrites.append(
-                    RewriteAction(
-                        file_path=path, new_content=new_content, descriptions=descriptions
-                    )
-                )
-        return rewrites
+        taken_names = self._taken_names(working_dir, include_markdown, contents)
+        return rewrite_project_files(
+            working_dir,
+            include_markdown,
+            lambda document: migrate_document(document, taken_names),
+            contents,
+        )
 
     def get_unmigratable(
         self, working_dir: str, include_markdown: bool = False
     ) -> List[UnmigratableWarning]:
         warnings = []
-        yaml = _yaml()
-        for path, is_markdown in self._files(working_dir, include_markdown):
-            try:
-                with open(path, "r") as file:
-                    text = file.read()
-            except (OSError, UnicodeDecodeError):
-                continue
-
-            bodies = (
-                [match.group("body") for match in MARKDOWN_YAML_FENCE.finditer(text)]
-                if is_markdown
-                else [text]
-            )
-            for body in bodies:
+        yaml = round_trip_yaml()
+        for path, text, is_markdown in project_files(working_dir, include_markdown):
+            for body in yaml_bodies(text, is_markdown):
                 try:
                     document = yaml.load(body)
                 except Exception:

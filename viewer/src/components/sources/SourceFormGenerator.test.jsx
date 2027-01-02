@@ -6,6 +6,7 @@ import SourceFormGenerator, {
   parsePortInput,
   secretRefName,
   toSecretRef,
+  DATA_FILE_EXTENSIONS,
 } from './SourceFormGenerator';
 import { listProjectFiles } from '../../api/projectFiles';
 
@@ -214,8 +215,8 @@ describe('schemas match the visivo source models', () => {
     expect(getSourceSchema('databricks').fields).toHaveLength(0);
   });
 
-  test('the warehouses visivo does implement are present', () => {
-    for (const type of ['clickhouse', 'redshift', 'excel']) {
+  test('the types visivo does implement are present', () => {
+    for (const type of ['clickhouse', 'redshift', 'file', 'csv', 'xls']) {
       expect(getSourceSchema(type).fields.length).toBeGreaterThan(0);
     }
   });
@@ -362,7 +363,8 @@ describe('plain field behavior', () => {
 describe('file fields', () => {
   test.each([
     ['csv', 'file', ['csv', 'tsv']],
-    ['excel', 'file', ['xlsx', 'xls']],
+    ['file', 'file', DATA_FILE_EXTENSIONS],
+    ['xls', 'file', ['xlsx']],
     ['duckdb', 'database', ['duckdb', 'db']],
     ['sqlite', 'database', ['sqlite', 'sqlite3', 'db']],
   ])('%s offers a project file picker for %s', (sourceType, name, extensions) => {

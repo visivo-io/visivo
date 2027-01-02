@@ -1,18 +1,24 @@
 from typing import Literal, Optional, Dict, List, Any
 from visivo.models.sources.base_duckdb_source import BaseDuckdbSource
-from pydantic import Field
+from pydantic import ConfigDict, Field
 import click
 import glob
 import os
 from visivo.logger.logger import Logger
 from visivo.models.sources.project_root import resolve_project_path
-from visivo.models.sources.seed import sql_string_literal
+from visivo.models.sources.file_formats import sql_string_literal
 from visivo.models.sources.tidy_columns import select_list
 
 
 class ExcelFileSource(BaseDuckdbSource):
     """
     ExcelFileSources let you query a local Excel file with SQL — no database required.
+
+    !!! warning "Deprecated"
+
+        `type: xls` still works and is removed in v3.0.0. Use a
+        [`file` source](../FileSource/index.md), which reads Excel and every other file
+        format. `visivo migrate --apply` changes your project for you.
 
     The file is loaded into an in-memory DuckDB connection and exposed as a view named
     after the source, so models can `SELECT` from it like any other table.
@@ -31,6 +37,8 @@ class ExcelFileSource(BaseDuckdbSource):
             sql: SELECT * FROM budget_xls
         ```
     """
+
+    model_config = ConfigDict(json_schema_extra={"deprecated": True})
 
     type: Literal["xls"]
     file: str = Field(..., description="Path to the Excel file, relative to the project directory.")

@@ -95,7 +95,10 @@ class SchemaSlicer:
         if type_key not in self.by_type:
             raise KeyError(type_key)
 
-        roots = self.by_type[type_key]
+        # A deprecated type still loads, but the agent writes its replacement.
+        roots = {
+            name for name in self.by_type[type_key] if not self.defs.get(name, {}).get("deprecated")
+        }
         kept = {}
         pending = list(roots)
         while pending:

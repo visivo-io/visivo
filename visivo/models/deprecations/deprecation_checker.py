@@ -10,6 +10,7 @@ from visivo.models.deprecations.base_deprecation import (
     RewriteAction,
     UnmigratableWarning,
 )
+from visivo.models.deprecations.file_source_deprecation import FileSourceDeprecationChecker
 from visivo.models.deprecations.model_type_deprecation import ModelTypeDeprecationChecker
 
 if TYPE_CHECKING:
@@ -28,6 +29,7 @@ class DeprecationChecker:
         """Initialize the deprecation checker with all checkers."""
         self.checkers: List[BaseDeprecationChecker] = [
             ModelTypeDeprecationChecker(),
+            FileSourceDeprecationChecker(),
         ]
 
     def check_all(self, project: "Project") -> List[DeprecationWarning]:
@@ -92,12 +94,18 @@ class DeprecationChecker:
     def get_all_rewrites(
         self, working_dir: str, include_markdown: bool = False
     ) -> List[RewriteAction]:
-        """Collect whole-file rewrites from all checkers that support migration."""
-        rewrites = []
+        """One rewrite per file, holding the changes of every checker that touched it."""
+        rewrites = {}
         for checker in self.checkers:
-            if checker.can_migrate():
-                rewrites.extend(checker.get_rewrites_from_files(working_dir, include_markdown))
-        return rewrites
+            if not checker.can_migrate():
+                continue
+            contents = {path: rewrite.new_content for path, rewrite in rewrites.items()}
+            for rewrite in checker.get_rewrites_from_files(working_dir, include_markdown, contents):
+                path = str(rewrite.file_path)
+                if path in rewrites:
+                    rewrite.descriptions = rewrites[path].descriptions + rewrite.descriptions
+                rewrites[path] = rewrite
+        return list(rewrites.values())
 
     def get_all_unmigratable(
         self, working_dir: str, include_markdown: bool = False

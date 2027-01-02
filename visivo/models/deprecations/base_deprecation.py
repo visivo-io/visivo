@@ -2,7 +2,7 @@
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, List
+from typing import TYPE_CHECKING, Dict, List, Optional
 
 if TYPE_CHECKING:
     from visivo.models.project import Project
@@ -93,7 +93,10 @@ class BaseDeprecationChecker(ABC):
         return []
 
     def get_rewrites_from_files(
-        self, working_dir: str, include_markdown: bool = False
+        self,
+        working_dir: str,
+        include_markdown: bool = False,
+        contents: Optional[Dict[str, str]] = None,
     ) -> List["RewriteAction"]:
         """Scan files for deprecated structures and return whole-file rewrites.
 
@@ -103,6 +106,8 @@ class BaseDeprecationChecker(ABC):
         Args:
             working_dir: The directory to scan
             include_markdown: Also rewrite yaml fences inside .md files
+            contents: Text an earlier checker already rewrote, by path. Read it
+                in place of the file, or that checker's changes are lost.
 
         Returns:
             List of whole-file rewrites to apply

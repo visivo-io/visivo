@@ -1,12 +1,12 @@
 # Source types
 
-Visivo ships ten built-in [Source](../concepts/source.md) types: seven that use a SQLAlchemy driver (six networked warehouses and databases plus local SQLite), and three file-based sources you query locally with DuckDB. This page is the at-a-glance matrix plus a minimal, copy-pasteable connection example for each.
+Visivo ships nine built-in [Source](../concepts/source.md) types: seven that use a SQLAlchemy driver (six networked warehouses and databases plus local SQLite), and two that DuckDB queries locally: `duckdb` for a database and `file` for a data file. This page is the at-a-glance matrix plus a minimal, copy-pasteable connection example for each.
 
 !!! visivo "Two engine families"
     Under the hood every Source resolves to one of two engines. **SQLAlchemy** sources
     (`postgresql`, `mysql`, `sqlite`, `snowflake`, `bigquery`, `clickhouse`) connect through a
     SQLAlchemy driver; **Redshift** uses the native `redshift-connector`; and **DuckDB**
-    sources (`duckdb`, `csv`, `xls`) run queries through an embedded DuckDB engine. You write
+    sources (`duckdb`, `file`) run queries through an embedded DuckDB engine. You write
     the same SQL either way; Visivo translates dialects with [SQLGlot](https://sqlglot.com).
 
 ## The matrix
@@ -21,8 +21,7 @@ Visivo ships ten built-in [Source](../concepts/source.md) types: seven that use 
 | `redshift` | `redshift-connector` | Amazon Redshift | `host`, `port`, `database`, `username`, `password` (or IAM) |
 | `clickhouse` | SQLAlchemy (`clickhouse`) | ClickHouse server / Cloud | `host`, `port`, `database`, `username`, `password`, `protocol`, `secure` |
 | `duckdb` | DuckDB | Local `.db` file, or a DuckLake | `database` (file path or DuckLake), `attach` |
-| `csv` | DuckDB | Local `.csv` file | `file` (file path), `delimiter`, `encoding`, `has_header` |
-| `xls` | DuckDB | Local spreadsheet file | `file` (file path), `delimiter`, `encoding`, `has_header` |
+| `file` | DuckDB | Local data file: CSV, Parquet, JSON, Excel, Avro, geospatial and more | `file` (file path), `format` |
 
 !!! tip "Credentials belong in environment variables"
     Every credential field accepts the `${env.VAR_NAME}` reference, resolved at run time.
@@ -390,50 +389,101 @@ from a real bucket.
     DuckDB 1.5 cannot open a format 1.1 catalog. Run `visivo --version` and
     `python -c "import duckdb; print(duckdb.__version__)"` to see what you have.
 
-### CSV
+### File
 
-Query a local CSV file directly. The file is exposed as a view named after the Source, so a
-[Model](../concepts/model.md) can `SELECT` from it. Use this for small, version-controlled
-datasets; for CSVs produced by a command, use a
-[Seed](../reference/configuration/Sources/DuckdbSource/Seed/index.md) on a database Source instead.
+Query a data file directly. Visivo reads the file with DuckDB and exposes it as a view named
+after the Source, so a [Model](../concepts/model.md) can `SELECT` from it.
 
 ```yaml title="project.visivo.yml"
 sources:
-  - name: products_csv
+  - name: trips
+    type: file
+    file: data/trips.parquet
+
+models:
+  - name: long_trips
+    source: ${ref(trips)}
+    sql: SELECT * FROM trips WHERE miles > 10
+```
+
+The format comes from the file's extension. Set `format` when the extension does not say.
+
+| `format` | Extensions | Options | DuckDB extension |
+|----------|------------|---------|------------------|
+| `csv` | `.csv`, `.tsv`, `.tab`, `.txt`, each also as `.gz` or `.zst` | `has_header`, `delimiter`, `encoding` | built in |
+| `parquet` | `.parquet`, `.pq` | | built in |
+| `json` | `.json`, `.jsonl`, `.ndjson`, each also as `.gz` or `.zst` | | built in |
+| `xlsx` | `.xlsx` | `sheet`, `has_header` | `excel` |
+| `avro` | `.avro` | | `avro` |
+| `vortex` | `.vortex` | | `vortex` |
+| `geo` | `.geojson`, `.geojsonl`, `.topojson`, `.gpkg`, `.kml`, `.fgb`, `.gml`, `.gpx`, `.shp` | `layer` | `spatial` |
+| `lance` | a `.lance` directory | | `lance` |
+| `delta` | a Delta Lake table directory; set `format: delta` | | `delta` |
+| `iceberg` | an Iceberg table directory; set `format: iceberg` | | `iceberg` |
+
+- **Extensions.** DuckDB downloads the extension on first use, so the first read needs network
+  access. The `lance` extension is about 240 MB.
+- **Geometry.** A geometry column is read as WKT text, such as `POINT (1 2)`. In a `geo`
+  Source, `ST_GeomFromText(geom)` turns it back into a geometry.
+- **Iceberg.** Visivo reads the version that the table's version hint names. Without a hint,
+  which most catalogs do not write, it reads the newest metadata file in the directory.
+- **Column names.** Set `normalize_names: true` to rename a header such as
+  `Status (checked Nov 3)` to `status_checked_nov_3`, which needs no quotes in SQL.
+- **Databases.** For a DuckDB or SQLite file, use a `duckdb` or `sqlite` Source.
+- **Several files.** To join files in one database, or to load many files with a path such as
+  `data/*.parquet`, use a [Seed](../reference/configuration/Sources/DuckdbSource/Seed/index.md)
+  on a database Source.
+
+### Move from `csv` and `xls` { #csv-and-excel }
+
+!!! warning "Deprecated"
+    `type: csv` and `type: xls` are deprecated, and v3.0.0 removes them. They still work, and
+    `visivo compile` and `visivo run` name each Source that uses one. Use `type: file`.
+
+Run the migration from the project folder. The first command shows the changes, and the second
+makes them.
+
+```bash
+visivo migrate
+visivo migrate --apply
+```
+
+Your Models do not change, because a `file` Source has the same name and the same view.
+
+```yaml title="Before"
+sources:
+  - name: products
     type: csv
     file: data/products.csv
-    delimiter: ","
-    has_header: true
-
-models:
-  - name: products
-    source: ${ref(products_csv)}
-    sql: SELECT * FROM products_csv
-```
-
-### Excel
-
-Query a local spreadsheet file. Note the type is `xls` (not `xlsx`).
-
-!!! warning "Excel reading is delimited-text, not native `.xlsx`"
-    The Excel source currently loads the file through DuckDB's `read_csv_auto`, the same path
-    as the CSV source, so it does **not** yet parse the native `.xlsx` binary format
-    ([VIS-971](https://github.com/visivo-io/visivo/issues)). In practice it reads
-    delimited-text spreadsheets reliably. For true binary `.xlsx` files, export to CSV first
-    and use a `csv` source.
-
-```yaml title="project.visivo.yml"
-sources:
-  - name: budget_xls
-    type: xls
-    file: data/budget.csv
-    has_header: true
-
-models:
   - name: budget
-    source: ${ref(budget_xls)}
-    sql: SELECT * FROM budget_xls
+    type: xls
+    file: data/budget.xlsx
 ```
+
+```yaml title="After"
+sources:
+  - name: products
+    type: file
+    file: data/products.csv
+    delimiter: ","
+  - name: budget
+    type: file
+    file: data/budget.xlsx
+
+models:
+  - name: active_products
+    source: ${ref(products)}
+    sql: SELECT * FROM products WHERE active
+```
+
+If you change a Source by hand, check these differences:
+
+| Old Source | With `type: file` |
+|------------|-------------------|
+| `csv` with no `delimiter` | The delimiter is detected. Set `delimiter: ","` to always split on a comma, as `csv` did. |
+| `csv` with an `encoding` | The encoding now applies. The `csv` type ignored it. |
+| `xls` with a `delimiter` or an `encoding` | Remove both. They had no effect, and a `file` Source refuses them. |
+| A file with another extension, such as `.dat` | Set `format: csv` or `format: xlsx`. |
 
 ## Learn more
 

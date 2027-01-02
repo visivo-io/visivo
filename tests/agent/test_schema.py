@@ -270,3 +270,10 @@ class TestInsightSchemaMatchesTheModel:
         config = {"name": "i", "props": {"type": "bar"}, "layout": {"title": "x"}}
         with pytest.raises(ToolError, match="Extra inputs are not permitted"):
             call(integration_app, "write_insight", {"config": config})
+
+
+def test_sources_offer_the_file_type_and_not_the_types_it_replaces(slicer):
+    sliced = slicer.for_type("sources")
+    assert "FileSource" in sliced["accepts"]
+    for replaced in ("CSVFileSource", "ExcelFileSource"):
+        assert replaced not in json.dumps(sliced)

@@ -10,7 +10,7 @@ import { FormInput } from '../../styled/FormComponents';
  * (which build a throwaway in-memory connection) reject it outright. Keep this
  * in step with the Python model or the form will offer a field the API refuses.
  */
-export const SEEDLESS_SOURCE_TYPES = ['csv', 'xls'];
+export const SEEDLESS_SOURCE_TYPES = ['file', 'csv', 'xls'];
 
 export const sourceTypeSupportsSeeds = sourceType =>
   !!sourceType && !SEEDLESS_SOURCE_TYPES.includes(sourceType);

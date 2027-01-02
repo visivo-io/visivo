@@ -26,7 +26,7 @@ describe('sourceTypeSupportsSeeds', () => {
   test('file-backed sources do not — they build a throwaway in-memory connection', () => {
     // Mirrors the backend: `seeds` lives on ServerSource, and csv/xls sources
     // inherit only BaseDuckdbSource, so the API rejects the key outright.
-    expect(SEEDLESS_SOURCE_TYPES).toEqual(['csv', 'xls']);
+    expect(SEEDLESS_SOURCE_TYPES).toEqual(['file', 'csv', 'xls']);
     SEEDLESS_SOURCE_TYPES.forEach(type => expect(sourceTypeSupportsSeeds(type)).toBe(false));
   });
 

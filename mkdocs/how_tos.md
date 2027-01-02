@@ -9,7 +9,7 @@ Step-by-step guides for getting things done with Visivo. If you are brand new, s
 
     ---
 
-    Point Visivo at PostgreSQL, Snowflake, BigQuery, DuckDB, a CSV, and more.
+    Point Visivo at PostgreSQL, Snowflake, BigQuery, DuckDB, a CSV or Parquet file, and more.
 
     [:octicons-arrow-right-24: Sources](topics/sources.md)
 

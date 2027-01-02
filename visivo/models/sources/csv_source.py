@@ -1,9 +1,9 @@
 from typing import Literal, Optional, Dict, List, Any
 from visivo.models.sources.base_duckdb_source import BaseDuckdbSource
 from visivo.models.sources.project_root import resolve_project_path
-from visivo.models.sources.seed import sql_string_literal
+from visivo.models.sources.file_formats import sql_string_literal
 from visivo.models.sources.tidy_columns import select_list
-from pydantic import Field
+from pydantic import ConfigDict, Field
 import click
 import glob
 import os
@@ -13,6 +13,12 @@ from visivo.logger.logger import Logger
 class CSVFileSource(BaseDuckdbSource):
     """
     CSVFileSources let you query a local CSV file directly with SQL — no database required.
+
+    !!! warning "Deprecated"
+
+        `type: csv` still works and is removed in v3.0.0. Use a
+        [`file` source](../FileSource/index.md), which reads CSV and every other file
+        format. `visivo migrate --apply` changes your project for you.
 
     The file is loaded into an in-memory DuckDB connection and exposed as a view named
     after the source, so models can `SELECT` from it like any other table. Use this for
@@ -33,6 +39,8 @@ class CSVFileSource(BaseDuckdbSource):
             sql: SELECT * FROM products_csv
         ```
     """
+
+    model_config = ConfigDict(json_schema_extra={"deprecated": True})
 
     type: Literal["csv"]
     file: str = Field(..., description="Path to the CSV file, relative to the project directory.")

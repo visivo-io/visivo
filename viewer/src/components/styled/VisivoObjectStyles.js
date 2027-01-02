@@ -1,6 +1,7 @@
 import {
   HiOutlineChartBar,
   HiOutlineDatabase,
+  HiOutlineDocumentText,
   HiOutlineViewGrid,
   HiOutlineSelector,
   HiOutlineTable,
@@ -20,6 +21,9 @@ import { TbAlertCircle, TbBrandMysql } from 'react-icons/tb';
 import { GrDocumentCsv, GrDocumentExcel } from 'react-icons/gr';
 
 export const TYPE_VALUE_MAP = {
+  FileSource: {
+    value: 'file',
+  },
   CSVFileSource: {
     value: 'csv',
   },
@@ -55,6 +59,12 @@ export const TYPE_STYLE_MAP = {
     text: 'text-blue-800',
     border: 'border-blue-200',
     icon: HiOutlineChartBar,
+  },
+  FileSource: {
+    bg: 'bg-teal-100',
+    text: 'text-teal-800',
+    border: 'border-teal-200',
+    icon: HiOutlineDocumentText,
   },
   CSVFileSource: {
     bg: 'bg-teal-100',

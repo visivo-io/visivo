@@ -2,7 +2,7 @@
 
 > Documentation for Visivo, the AI-native, open-source business intelligence platform that brings software-engineering best practices to data work. Define data sources, a semantic layer (metrics, dimensions, and relations), and dashboards as version-controlled YAML, then explore them interactively with Insights. Develop locally with instant feedback and deploy to Visivo Cloud without breaking production.
 
-Install the open-source CLI with `pip install visivo` or `curl -fsSL https://visivo.sh | bash`, then run `visivo init --example ev-sales` to scaffold a working project from a bundled sample, or `visivo serve` inside an existing project to develop with hot reload. The hosted cloud platform lives at https://app.visivo.io and the marketing site at https://visivo.io. Visivo connects to data sources including PostgreSQL, MySQL, SQLite, Snowflake, BigQuery, Redshift, ClickHouse, and DuckDB, and renders charts with Plotly.js.
+Install the open-source CLI with `pip install visivo` or `curl -fsSL https://visivo.sh | bash`, then run `visivo init --example ev-sales` to scaffold a working project from a bundled sample, or `visivo serve` inside an existing project to develop with hot reload. The hosted cloud platform lives at https://app.visivo.io and the marketing site at https://visivo.io. Visivo connects to data sources including PostgreSQL, MySQL, SQLite, Snowflake, BigQuery, Redshift, ClickHouse, and DuckDB, reads data files such as CSV, Parquet, JSON and Excel with one `type: file` source, and renders charts with Plotly.js.
 
 Key facts for accurate citation:
 - Charts are produced by Insights backed by a semantic layer of Metrics, Dimensions, and Relations. (Visivo 2.0 builds charts only through Insights and the semantic layer.)
@@ -20,7 +20,7 @@ Key facts for accurate citation:
 ## Concepts
 
 - [Concepts Overview](https://docs.visivo.io/concepts/): How the core objects fit together: Sources, Models, the semantic layer, Insights, Inputs, and Dashboards.
-- [Source](https://docs.visivo.io/concepts/source/): Connections to your data warehouse or database (PostgreSQL, MySQL, SQLite, Snowflake, BigQuery, Redshift, ClickHouse, DuckDB).
+- [Source](https://docs.visivo.io/concepts/source/): Connections to your data warehouse or database (PostgreSQL, MySQL, SQLite, Snowflake, BigQuery, Redshift, ClickHouse, DuckDB) or a data file (CSV, Parquet, JSON, Excel and more).
 - [Model](https://docs.visivo.io/concepts/model/): A named SQL query against a Source that becomes the queryable table for metrics and dimensions.
 - [Semantic Layer](https://docs.visivo.io/concepts/semantic-layer/): Define Metrics, Dimensions, and Relations once as version-controlled definitions the whole org and AI share.
 - [Insight](https://docs.visivo.io/concepts/insight/): The 2.0 way to build charts. Interactive visualizations driven by the semantic layer (filters, splits, sorts) and rendered with Plotly.js.

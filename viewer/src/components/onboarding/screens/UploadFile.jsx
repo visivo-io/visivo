@@ -7,8 +7,10 @@ import { currentRunIds, waitForSourceRun } from '../waitForSourceRun';
 
 export const UPLOAD_ICON = <path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5" />;
 
+const COMPRESSED = /\.(gz|zst)$/i;
+
 export function sourceNameFor(filename, taken = []) {
-  const stem = filename.replace(/\.[^.]*$/, '');
+  const stem = filename.replace(COMPRESSED, '').replace(/\.[^.]*$/, '');
   let base = stem
     .toLowerCase()
     .replace(/[^a-z0-9_]+/g, '_')
@@ -23,7 +25,7 @@ export function sourceNameFor(filename, taken = []) {
 const DATABASE_FILE_TYPES = ['duckdb', 'sqlite'];
 // Spreadsheet headers are written for people ("Status (checked Nov 3)"); the
 // source renames them so models can name each column without quotes.
-const TIDY_COLUMN_TYPES = ['csv', 'xls'];
+const SPREADSHEET_FORMATS = ['csv', 'xlsx'];
 
 export function sourceConfigFor(file, formats, name) {
   const format = formats.find(f => f.format === file.format);
@@ -33,17 +35,18 @@ export function sourceConfigFor(file, formats, name) {
     name,
     type,
     [pathKey]: file.path,
-    ...(file.path.toLowerCase().endsWith('.tsv') && { delimiter: '\t' }),
-    ...(TIDY_COLUMN_TYPES.includes(type) && { normalize_names: true }),
+    ...(SPREADSHEET_FORMATS.includes(file.format) && { normalize_names: true }),
   };
 }
 
 const megabytes = bytes => Math.round(bytes / 1024 / 1024);
 
-const extensionOf = name => {
-  const dot = name.lastIndexOf('.');
-  return dot === -1 ? '' : name.slice(dot).toLowerCase();
-};
+const isAccepted = (name, extensions) =>
+  extensions.some(extension => name.toLowerCase().endsWith(extension));
+
+// A file dialog matches only a name's last extension, so '.csv.gz' needs '.gz'.
+export const acceptFor = extensions =>
+  [...new Set(extensions.flatMap(ext => [ext, ext.slice(ext.lastIndexOf('.'))]))].join(',');
 
 export const UPLOAD_STEPS = [
   ['uploading', 'Copying the file into the project'],
@@ -114,7 +117,7 @@ export default function UploadFile({ onBack, onImported }) {
 
   const start = async picked => {
     if (!picked || busy) return;
-    if (!extensions.includes(extensionOf(picked.name))) {
+    if (!isAccepted(picked.name, extensions)) {
       fail(`Visivo can't import ${picked.name} yet. Use a ${labels || 'supported'} file.`);
       return;
     }
@@ -229,7 +232,7 @@ export default function UploadFile({ onBack, onImported }) {
         ref={inputRef}
         type="file"
         hidden
-        accept={extensions.join(',')}
+        accept={acceptFor(extensions)}
         onChange={e => start(e.target.files?.[0])}
         data-testid="onb-upload-input"
       />
