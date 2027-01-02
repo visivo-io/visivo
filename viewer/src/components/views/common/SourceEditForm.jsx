@@ -3,6 +3,7 @@ import useFormBaseline from '../../../hooks/useFormBaseline';
 import useStore, { ObjectStatus } from '../../../stores/store';
 import { ButtonOutline } from '../../styled/Button';
 import SourceTypeSelector from '../../sources/SourceTypeSelector';
+import { valuesForNewType } from '../../sources/sourceTypeChange';
 import SourceFormGenerator, { getSourceSchema } from '../../sources/SourceFormGenerator';
 import { canTestConnection, CONNECTION_TEST_UNAVAILABLE } from './sourceCapabilities';
 import CircularProgress from '@mui/material/CircularProgress';
@@ -318,7 +319,7 @@ const SourceEditForm = ({ source, isCreate, onClose, onSave, onGoBack, onDirtyCh
             value={sourceType}
             onChange={type => {
               setSourceType(type);
-              setFormValues({}); // the old type's fields don't apply to the new one
+              setFormValues(valuesForNewType(sourceType, type, formValues));
             }}
           />
           {errors.type && <p className="mt-1 text-xs text-red-500">{errors.type}</p>}

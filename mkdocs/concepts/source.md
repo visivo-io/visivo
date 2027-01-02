@@ -13,7 +13,9 @@ connection options live in a single, version-controlled, environment-aware defin
 Visivo connects to a broad set of databases and file formats:
 
 - **SQL databases**: PostgreSQL, MySQL, Snowflake, BigQuery, Redshift, ClickHouse, SQLite
-- **File-based**: DuckDB, CSV, Excel
+- **Data files**: CSV, Parquet, JSON, Excel, Avro, geospatial files and more, with one
+  [`file` Source](../topics/source-types.md#file)
+- **Local databases**: DuckDB, including DuckLake
 
 ## Minimal example
 

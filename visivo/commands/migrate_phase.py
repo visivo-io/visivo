@@ -126,7 +126,7 @@ def _report_and_apply_rewrites(rewrites, working_dir: str, dry_run: bool, logger
                     continue
             with open(rewrite.file_path, "w") as f:
                 f.write(rewrite.new_content)
-            logger.success(f"  Rewrote {len(rewrite.descriptions)} model(s)")
+            logger.success(f"  Made {len(rewrite.descriptions)} change(s)")
 
     logger.info("")
     if dry_run:

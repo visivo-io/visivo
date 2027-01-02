@@ -43,6 +43,9 @@ class TestDeprecationChecker:
 
             assert mock_instance.warn.call_count >= 3
 
-    def test_registers_the_model_type_checker(self):
+    def test_registers_every_checker(self):
         checker = DeprecationChecker()
-        assert [type(c).__name__ for c in checker.checkers] == ["ModelTypeDeprecationChecker"]
+        assert [type(c).__name__ for c in checker.checkers] == [
+            "ModelTypeDeprecationChecker",
+            "FileSourceDeprecationChecker",
+        ]

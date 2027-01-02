@@ -19,6 +19,8 @@ We have pre-built connectors for the most popular databases; however, you can al
 - ![](../assets/source-logos/duckdb.png) [:octicons-arrow-right-24: Docs](/../reference/configuration/Sources/DuckdbSource/)
 </div>
 
+To read a data file, such as CSV, Parquet, JSON or Excel, use a [`file` source](source-types.md#file).
+
 ## One Project Many Sources
 Visivo enables you to configure multiple sources in a single project. 
 

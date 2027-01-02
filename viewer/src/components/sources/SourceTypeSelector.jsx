@@ -18,10 +18,10 @@ export const SOURCE_TYPES = [
   { value: 'file', label: 'File' },
 ];
 
-// Still readable, but a new source uses 'file'.
+// Deprecated in favor of 'file'. Shown only for a source that already uses one.
 const REPLACED_SOURCE_TYPES = [
-  { value: 'csv', label: 'CSV' },
-  { value: 'xls', label: 'Excel' },
+  { value: 'csv', label: 'CSV (deprecated)' },
+  { value: 'xls', label: 'Excel (deprecated)' },
 ];
 
 export const sourceTypeOptions = current => [

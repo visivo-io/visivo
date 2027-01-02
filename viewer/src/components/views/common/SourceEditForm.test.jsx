@@ -45,6 +45,9 @@ jest.mock('../../sources/SourceTypeSelector', () => ({
       <button type="button" disabled={disabled} onClick={() => onChange('postgresql')}>
         pick-postgresql
       </button>
+      <button type="button" disabled={disabled} onClick={() => onChange('file')}>
+        pick-file
+      </button>
     </div>
   ),
 }));
@@ -116,6 +119,13 @@ describe('SourceEditForm — create mode validation', () => {
     // postgres' own Database field starts empty — values were reset, not carried over
     // (label renders as "Database*" because the field is required)
     expect(screen.getByLabelText(/^Database\*?$/)).toHaveValue('');
+  });
+
+  test.each(['csv', 'xls'])('switching a %s source to file keeps its path', type => {
+    const config = { name: 'old', type, file: 'data/a.csv', encoding: 'utf-8' };
+    renderForm({ source: { name: 'old', config }, isCreate: false });
+    fireEvent.click(screen.getByText('pick-file'));
+    expect(screen.getByLabelText(/^File\*?$/)).toHaveValue('data/a.csv');
   });
 });
 

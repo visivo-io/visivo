@@ -7,6 +7,7 @@ import {
 import { ModalOverlay, ModalWrapper } from '../styled/Modal';
 import { Button, ButtonOutline } from '../styled/Button';
 import SourceTypeSelector from './SourceTypeSelector';
+import { valuesForNewType } from './sourceTypeChange';
 import SourceFormGenerator, { getSourceSchema } from './SourceFormGenerator';
 import { validateName } from '../views/common/namedModel';
 import useEscapeToClose from '../../hooks/useEscapeToClose';
@@ -209,7 +210,7 @@ const SourceEditorModal = () => {
               value={sourceType}
               onChange={type => {
                 setSourceType(type);
-                setFormValues({}); // the old type's fields don't apply to the new one
+                setFormValues(valuesForNewType(sourceType, type, formValues));
               }}
             />
             {errors.type && <p className="mt-1 text-xs text-red-500">{errors.type}</p>}

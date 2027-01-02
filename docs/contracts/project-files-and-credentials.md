@@ -172,8 +172,7 @@ There is no import route. After `complete`, the viewer creates the source with t
 source uses:
 
 1. It picks a free source name and builds the config from the file's `path` and its format's
-   `source_type`, for example `{"name": "sales_q3", "type": "csv", "file": "files/sales_q3.csv"}`.
-   A `.tsv` file also sets `"delimiter": "\t"`.
+   `source_type`, for example `{"name": "sales_q3", "type": "file", "file": "files/sales_q3.csv"}`.
 2. It saves the config as a draft with `POST /api/sources/{name}/`. Nothing is committed.
 3. It may check that the file reads with `POST /api/source-connections/`.
 

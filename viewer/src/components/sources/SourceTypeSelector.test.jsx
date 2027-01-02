@@ -53,8 +53,8 @@ describe('SourceTypeSelector', () => {
   });
 
   it.each([
-    ['csv', 'CSV'],
-    ['xls', 'Excel'],
+    ['csv', 'CSV (deprecated)'],
+    ['xls', 'Excel (deprecated)'],
   ])('offers %s only to a source that already has it', (value, label) => {
     expect(sourceTypeOptions('').map(o => o.label)).not.toContain(label);
     render(<SourceTypeSelector value={value} onChange={jest.fn()} />);

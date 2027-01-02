@@ -14,7 +14,7 @@ laptop or behind a proxy that only allows your own hosts.
 | -- | -- |
 | The CLI | `compile`, `run`, `serve`, `test`, `dist`, `init` |
 | The viewer | Dashboards, charts, tables, inputs, the editor and its SQL autocomplete |
-| Local sources | DuckDB, SQLite, CSV and Excel files on disk |
+| Local sources | DuckDB, SQLite, CSV, Parquet and JSON files on disk |
 | Static builds | A `visivo dist` bundle serves from any static host with no outbound calls |
 
 Everything the browser needs is served from your own Visivo process. The SQL
@@ -61,12 +61,13 @@ what they do.
 A warehouse source — Snowflake, BigQuery, Postgres, MySQL, Redshift — is
 reached over the network by definition. Local file sources are not.
 
-### Excel uploads
+### Excel, Avro, geospatial and table-format files
 
-Reading a `.xlsx` file uses DuckDB's `excel` extension, which DuckDB fetches
-from `extensions.duckdb.org` the first time it is needed and then caches in
-`~/.duckdb/extensions/`. If it cannot be fetched, the upload says so and
-suggests CSV, which needs nothing.
+DuckDB reads CSV, Parquet and JSON on its own. For any other
+[file format](source-types.md#file), such as `.xlsx`, it fetches an extension
+from `extensions.duckdb.org` the first time it is needed and then caches it in
+`~/.duckdb/extensions/`. If it cannot be fetched, the run says which extension
+is missing. Save the data as CSV or Parquet to stay offline.
 
 ### Telemetry
 

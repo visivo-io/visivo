@@ -1,12 +1,12 @@
 # Source types
 
-Visivo ships eleven built-in [Source](../concepts/source.md) types: seven that use a SQLAlchemy driver (six networked warehouses and databases plus local SQLite), and four file-based sources you query locally with DuckDB. This page is the at-a-glance matrix plus a minimal, copy-pasteable connection example for each.
+Visivo ships nine built-in [Source](../concepts/source.md) types: seven that use a SQLAlchemy driver (six networked warehouses and databases plus local SQLite), and two that DuckDB queries locally: `duckdb` for a database and `file` for a data file. This page is the at-a-glance matrix plus a minimal, copy-pasteable connection example for each.
 
 !!! visivo "Two engine families"
     Under the hood every Source resolves to one of two engines. **SQLAlchemy** sources
     (`postgresql`, `mysql`, `sqlite`, `snowflake`, `bigquery`, `clickhouse`) connect through a
     SQLAlchemy driver; **Redshift** uses the native `redshift-connector`; and **DuckDB**
-    sources (`duckdb`, `file`, `csv`, `xls`) run queries through an embedded DuckDB engine. You write
+    sources (`duckdb`, `file`) run queries through an embedded DuckDB engine. You write
     the same SQL either way; Visivo translates dialects with [SQLGlot](https://sqlglot.com).
 
 ## The matrix
@@ -22,8 +22,6 @@ Visivo ships eleven built-in [Source](../concepts/source.md) types: seven that u
 | `clickhouse` | SQLAlchemy (`clickhouse`) | ClickHouse server / Cloud | `host`, `port`, `database`, `username`, `password`, `protocol`, `secure` |
 | `duckdb` | DuckDB | Local `.db` file, or a DuckLake | `database` (file path or DuckLake), `attach` |
 | `file` | DuckDB | Local data file: CSV, Parquet, JSON, Excel, Avro, geospatial and more | `file` (file path), `format` |
-| `csv` | DuckDB | Local `.csv` file | `file` (file path), `delimiter`, `encoding`, `has_header` |
-| `xls` | DuckDB | Local `.xlsx` file | `file` (file path), `sheet`, `has_header` |
 
 !!! tip "Credentials belong in environment variables"
     Every credential field accepts the `${env.VAR_NAME}` reference, resolved at run time.
@@ -436,25 +434,56 @@ The format comes from the file's extension. Set `format` when the extension does
   `data/*.parquet`, use a [Seed](../reference/configuration/Sources/DuckdbSource/Seed/index.md)
   on a database Source.
 
-### CSV and Excel
+### Move from `csv` and `xls` { #csv-and-excel }
 
-`type: csv` and `type: xls` are the earlier Sources for these two formats, and they keep
-working. Use `type: file` for a new Source.
+!!! warning "Deprecated"
+    `type: csv` and `type: xls` are deprecated, and v3.0.0 removes them. They still work, and
+    `visivo compile` and `visivo run` name each Source that uses one. Use `type: file`.
 
-```yaml title="project.visivo.yml"
+Run the migration from the project folder. The first command shows the changes, and the second
+makes them.
+
+```bash
+visivo migrate
+visivo migrate --apply
+```
+
+Your Models do not change, because a `file` Source has the same name and the same view.
+
+```yaml title="Before"
 sources:
-  - name: products_csv
+  - name: products
     type: csv
     file: data/products.csv
-  - name: budget_xls
+  - name: budget
     type: xls
+    file: data/budget.xlsx
+```
+
+```yaml title="After"
+sources:
+  - name: products
+    type: file
+    file: data/products.csv
+    delimiter: ","
+  - name: budget
+    type: file
     file: data/budget.xlsx
 
 models:
-  - name: products
-    source: ${ref(products_csv)}
-    sql: SELECT * FROM products_csv
+  - name: active_products
+    source: ${ref(products)}
+    sql: SELECT * FROM products WHERE active
 ```
+
+If you change a Source by hand, check these differences:
+
+| Old Source | With `type: file` |
+|------------|-------------------|
+| `csv` with no `delimiter` | The delimiter is detected. Set `delimiter: ","` to always split on a comma, as `csv` did. |
+| `csv` with an `encoding` | The encoding now applies. The `csv` type ignored it. |
+| `xls` with a `delimiter` or an `encoding` | Remove both. They had no effect, and a `file` Source refuses them. |
+| A file with another extension, such as `.dat` | Set `format: csv` or `format: xlsx`. |
 
 ## Learn more
 
